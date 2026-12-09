@@ -108,7 +108,7 @@ canvas.sig{display:block;width:100%;height:150px;background:#fff;border:1px dash
 <header class="top">
   <div class="brand"><img id="logo" alt=""><span id="emp" style="font-weight:600"></span></div>
   <h1>Pre-uso de equipos</h1>
-  <p>Checklist del operador, aprobación del supervisor y avisos de falla. <small style="opacity:.7">· v1.3.1</small></p>
+  <p>Checklist del operador, aprobación del supervisor y avisos de falla. <small style="opacity:.7">· v1.3.2</small></p>
 </header>
 <nav class="tabs" role="tablist">
   <button id="tOp" role="tab" aria-selected="true">👷 Operador</button>
@@ -369,7 +369,8 @@ function eqChange(){const e=eqOf($('fEq').value);$('fFlags').innerHTML='';$('fNo
   if(!$('fFre').value&&e.frente)$('fFre').value=e.frente;supFill();
   $('fHi').value=e.ult!=null?e.ult:'';$('fRaz').value='';$('fNota').value='';
   const inop=e.avisos.filter(a=>a.crit==='INOPERATIVO'),obs=e.avisos.filter(a=>a.crit!=='INOPERATIVO');let h='';
-  if(inop.length)h+='<div class="demo" style="border-color:var(--bad)"><b style="color:var(--bad)">⛔ Aviso INOPERATIVO abierto:</b> '+esc(inop[0].desc)+' ('+esc(inop[0].estado)+')<label style="display:flex;gap:8px;align-items:center;margin:8px 0 0;color:var(--ink);font-size:14px"><input type="checkbox" id="fRei" style="width:22px;min-height:0;height:22px"> Ya fue reparado: <b>reinicio tras reparación</b></label></div>';
+  const EST={PENDIENTE:'Pendiente: Mantenimiento aún no lo atiende','EN EVALUACIÓN':'En evaluación por Mantenimiento','ESPERA DE REPUESTO':'En espera de repuesto','OT GENERADA':'OT generada','EN ATENCIÓN':'🔧 En reparación: Mantenimiento ya abrió la OT'};
+  if(inop.length)h+='<div class="demo" style="border-color:var(--bad)"><b style="color:var(--bad)">⛔ Aviso INOPERATIVO abierto:</b> '+esc(inop[0].desc)+'<br><span class="chip '+(inop[0].estado==='EN ATENCIÓN'?'warn':'bad')+'" style="margin-top:4px">'+esc(EST[inop[0].estado]||inop[0].estado)+(inop[0].n_ot?' · OT '+esc(inop[0].n_ot):'')+'</span><label style="display:flex;gap:8px;align-items:center;margin:8px 0 0;color:var(--ink);font-size:14px"><input type="checkbox" id="fRei" style="width:22px;min-height:0;height:22px"> Ya fue reparado: <b>reinicio tras reparación</b></label></div>';
   if(obs.length)h+='<p class="hint">Ya reportado (no repitas): '+obs.map(a=>esc(a.desc)).join(' · ')+'</p>';
   if(e.abierto&&e.abierto.dni!==OP.dni)h+='<div class="demo"><b>Este equipo está en uso:</b> '+esc(e.abierto.operador)+' tiene su pre-uso abierto (turno '+esc(e.abierto.turno)+', '+fdate(e.abierto.fecha)+' '+esc(e.abierto.hora)+').<label style="display:flex;gap:8px;align-items:center;margin:8px 0 0;color:var(--ink);font-size:14px"><input type="checkbox" id="fRec" style="width:22px;min-height:0;height:22px"> Recibo el equipo en cambio de turno: se cierra su turno con mi horómetro inicial.</label></div>';
   $('fFlags').innerHTML=h;
