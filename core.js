@@ -250,6 +250,32 @@ function Core(db) {
     var url = db.savePdf(S(d.nombre) || (p.id + '.pdf'), S(d.b64), p.fecha, S(p.pdf));
     db.set('PREUSOS', 'id', p.id, { pdf: url }); return { ok: true, url: url };
   };
+  /* ---- correo diario de fin de jornada ---- */
+  function resumen() {
+    var hoy = ymd(db.now()), av = db.rows('AVISOS'), ab = av.filter(function (a) { return AV_ABIERTO(U(a.estado)); });
+    var obsHoy = av.filter(function (a) { return S(a.fecha) === hoy && a.crit !== 'INOPERATIVO'; });
+    var inopHoy = av.filter(function (a) { return S(a.fecha) === hoy && a.crit === 'INOPERATIVO'; });
+    var obsAnt = ab.filter(function (a) { return S(a.fecha) < hoy && a.crit !== 'INOPERATIVO'; });
+    var inopAb = ab.filter(function (a) { return a.crit === 'INOPERATIVO'; });
+    function esc(x) { return S(x).replace(/&/g, '&amp;').replace(/</g, '&lt;'); }
+    function tabla(t, L, col) {
+      if (!L.length) return '<h3 style="font:600 15px Arial;color:#1f3b4d;margin:18px 0 6px">' + t + ' (0)</h3><p style="font:13px Arial;color:#666;margin:0">Sin registros.</p>';
+      return '<h3 style="font:600 15px Arial;color:' + col + ';margin:18px 0 6px">' + t + ' (' + L.length + ')</h3><table style="border-collapse:collapse;width:100%;font:12px Arial">' +
+        '<tr style="background:#1f3b4d;color:#fff"><th style="padding:5px;text-align:left">Equipo</th><th style="padding:5px;text-align:left">Observación / falla</th><th style="padding:5px;text-align:left">Reportó</th><th style="padding:5px;text-align:left">Fecha</th><th style="padding:5px;text-align:left">Estado</th></tr>' +
+        L.map(function (a) { return '<tr><td style="padding:5px;border-bottom:1px solid #ddd"><b>' + esc(a.codigo) + '</b><br>' + esc(a.equipo) + '</td><td style="padding:5px;border-bottom:1px solid #ddd">' + esc(a.desc) + (S(a.horo) !== '' ? '<br><small>' + esc(a.horo) + ' ' + esc(a.unidad) + '</small>' : '') + '</td><td style="padding:5px;border-bottom:1px solid #ddd">' + esc(a.por) + '</td><td style="padding:5px;border-bottom:1px solid #ddd">' + esc(S(a.fecha).split('-').reverse().join('/')) + ' ' + esc(a.hora) + '</td><td style="padding:5px;border-bottom:1px solid #ddd">' + esc(a.estado) + (S(a.n_ot) ? '<br>OT ' + esc(a.n_ot) : '') + '</td></tr>'; }).join('') + '</table>';
+    }
+    var asunto = 'Resumen diario de avisos de falla · ' + hoy.split('-').reverse().join('/') + ' · ' + obsHoy.length + ' observaciones nuevas, ' + inopAb.length + ' inoperativos abiertos';
+    var html = '<div style="font:14px Arial;color:#16232a;max-width:760px"><h2 style="font:700 20px Arial;color:#1f3b4d;margin:0 0 4px">Resumen de fin de jornada · ' + hoy.split('-').reverse().join('/') + '</h2>' +
+      '<p style="margin:0 0 8px;color:#555">Observaciones nuevas: <b>' + obsHoy.length + '</b> · Inoperativos reportados hoy: <b>' + inopHoy.length + '</b> · Inoperativos aún abiertos: <b style="color:#c62828">' + inopAb.length + '</b> · Observaciones pendientes de días anteriores: <b>' + obsAnt.length + '</b></p>' +
+      tabla('Observaciones reportadas hoy', obsHoy, '#b7791f') + tabla('Equipos inoperativos abiertos', inopAb, '#c62828') + tabla('Observaciones pendientes de días anteriores', obsAnt, '#1f3b4d') +
+      '<p style="font:12px Arial;color:#888;margin-top:18px">Los inoperativos se avisaron al momento por correo. Este resumen se envía automáticamente al final de la jornada.</p></div>';
+    return { asunto: asunto, html: html, n: obsHoy.length + inopAb.length + obsAnt.length };
+  }
+  A.resumen = function (d) {
+    var s = authSup(d); if (s.ok === false) return s;
+    var r = resumen(); r.ok = true; return r;
+  };
+  A._enviarResumen = function () { var r = resumen(); if (db.notifyHtml) db.notifyHtml('MANTENIMIENTO', r.asunto, r.html); return { ok: true, n: r.n }; };
   /* ---- enlace con la app de OT (clave compartida) ---- */
   function claveOk(d) { return !!(db.clave && S(d.clave) === S(db.clave)); }
   A.avisosOT = function (d) {

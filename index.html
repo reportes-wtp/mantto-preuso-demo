@@ -108,7 +108,7 @@ canvas.sig{display:block;width:100%;height:150px;background:#fff;border:1px dash
 <header class="top">
   <div class="brand"><img id="logo" alt=""><span id="emp" style="font-weight:600"></span></div>
   <h1>Pre-uso de equipos</h1>
-  <p>Checklist del operador, aprobación del supervisor y avisos de falla. <small style="opacity:.7">· v1.3.3</small></p>
+  <p>Checklist del operador, aprobación del supervisor y avisos de falla. <small style="opacity:.7">· v1.3.4</small></p>
 </header>
 <nav class="tabs" role="tablist">
   <button id="tOp" role="tab" aria-selected="true">👷 Operador</button>
@@ -193,7 +193,7 @@ canvas.sig{display:block;width:100%;height:150px;background:#fff;border:1px dash
     </div>
     <div data-pp="pend" class="card"><div class="row sp"><h2 style="margin:0">Por aprobar</h2><button class="btn sm" id="sAll" type="button">Seleccionar aptos</button></div><div class="list" id="sPend"></div></div>
     <div data-pp="hist" class="card" hidden><h2>Historial (14 días)</h2><div class="list" id="sHist"></div></div>
-    <div data-pp="av" class="card" hidden><h2>Avisos de falla</h2><div class="list" id="sAv"></div></div>
+    <div data-pp="av" class="card" hidden><div class="row sp"><h2 style="margin:0">Avisos de falla</h2><button class="btn sm" id="sRes" type="button">📧 Correo diario</button></div><p class="hint">Inoperativos: correo inmediato. Observaciones: resumen diario al final de la jornada.</p><div class="list" id="sAv"></div></div>
     <div data-pp="kpi" hidden><div id="sKpi"></div></div>
     <div data-pp="gu" hidden>
       <div class="card"><h2>Mi guardia</h2>
@@ -223,6 +223,7 @@ canvas.sig{display:block;width:100%;height:150px;background:#fff;border:1px dash
   <p class="msg" id="ciMsg"></p><div class="row sp"><button class="btn" data-x="dCierre" type="button">Cancelar</button><button class="btn pri" id="ciGo" type="button">Cerrar turno</button></div></div></div>
 <div class="dlg" id="dDet"><div><div class="row sp"><h2 style="margin:0" id="dtT"></h2><button class="btn sm" data-x="dDet" type="button">✕</button></div><div id="dtB"></div>
   <div id="dtAct" class="row" style="margin-top:12px"></div></div></div>
+<div class="dlg" id="dRes"><div style="max-width:780px"><div class="row sp" style="flex-wrap:nowrap;align-items:flex-start"><b id="resAs" style="font-size:13px"></b><button class="btn sm" data-x="dRes" type="button">✕</button></div><div id="resB" style="margin-top:10px;background:#fff;color:#16232a;border-radius:8px;padding:14px;overflow-x:auto"></div></div></div>
 <div class="dlg" id="dRech"><div><h2 style="margin-top:0">Rechazar pre-uso</h2><label for="rMot">Motivo <b>*</b></label><textarea id="rMot"></textarea><p class="hint">El operador no podrá operar y se avisa a Mantenimiento.</p>
   <p class="msg" id="rMsg"></p><div class="row sp"><button class="btn" data-x="dRech" type="button">Cancelar</button><button class="btn no" id="rGo" type="button">Rechazar</button></div></div></div>
 
@@ -475,6 +476,7 @@ async function loadAv(){$('sAv').innerHTML='<p class="hint">Cargando…</p>';con
     '<span class="chip '+(a.crit==='INOPERATIVO'?'bad':'warn')+'">'+esc(a.crit)+'</span> <span class="chip '+(a.estado==='ATENDIDO'?'ok':'pend')+'">'+esc(a.estado)+'</span>'+(a.n_ot?' <span class="chip">OT '+esc(a.n_ot)+'</span>':'')+(a.nota?' <small>'+esc(a.nota)+'</small>':'')+
     (j.edita?'<div class="g" style="margin-top:8px"><select data-ae="'+esc(a.id)+'">'+ES.map(s=>'<option'+(s===a.estado?' selected':'')+'>'+s+'</option>').join('')+'</select><input type="text" data-ao="'+esc(a.id)+'" placeholder="N° OT" value="'+esc(a.n_ot)+'"><input type="text" data-an="'+esc(a.id)+'" placeholder="NOTA / N° REQ." value="'+esc(a.nota)+'"><button class="btn sm" data-as="'+esc(a.id)+'" type="button">Guardar</button></div>':'')+'</div></div>').join(''):'<p class="hint">Sin avisos.</p>';
   if(!j.edita)$('sAv').insertAdjacentHTML('afterbegin','<p class="hint">Solo Mantenimiento cambia el estado de los avisos.</p>')}
+$('sRes').onclick=async()=>{const j=await api('resumen',SA());if(!j.ok)return sErr(j);$('resAs').textContent=(DEMO?'Vista previa · ':'')+'Asunto: '+j.asunto;$('resB').innerHTML=j.html;$('dRes').classList.add('on')};
 $('sAv').addEventListener('click',async e=>{const b=e.target.closest('[data-as]');if(!b)return;const id=b.dataset.as,q=s=>document.querySelector('['+s+'="'+id+'"]');b.disabled=true;
   const j=await api('aviso',Object.assign(SA(),{aid:id,estado:q('data-ae').value,n_ot:q('data-ao').value,nota:q('data-an').value}));b.disabled=false;if(!j.ok)return sErr(j);toast('✓ Aviso actualizado.');loadAv()});
 

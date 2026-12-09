@@ -8,6 +8,7 @@
    ============================================================ */
 var CORREO_MANTTO = 'correo-de-mantenimiento@gmail.com';   // avisos de equipo INOPERATIVO
 var CARPETA = 'PREUSO_APP';
+var HORA_RESUMEN = 19;   // hora del correo diario de fin de jornada (0-23)
 var CLAVE_OT = '';   // clave para enlazar con la app de OT (la misma en el config.js de la OT, en preuso.clave). Vacía = sin enlace                                  // carpeta en tu Drive para fotos y PDF
 
 function hoja_(t) {
@@ -74,23 +75,32 @@ function DB_() {
       if (!dest || dest.indexOf('@') < 0 || /correo-de-mantenimiento/.test(dest)) return;
       try { MailApp.sendEmail(dest, asunto, texto); } catch (e) {}
     },
+    notifyHtml: function (to, asunto, html) {
+      var dest = to === 'MANTENIMIENTO' ? CORREO_MANTTO : to;
+      if (!dest || dest.indexOf('@') < 0 || /correo-de-mantenimiento/.test(dest)) return;
+      try { MailApp.sendEmail({ to: dest, subject: asunto, htmlBody: html }); } catch (e) {}
+    },
     now: function () { return new Date(); },
     clave: CLAVE_OT
   };
 }
 function doPost(e) {
   var d = {}; try { d = JSON.parse(e.postData.contents); } catch (x) {}
-  var lock = LockService.getScriptLock(), lee = ['init', 'quien', 'login', 'mis', 'estado', 'supLogin', 'bandeja', 'avisos', 'kpi', 'fotos', 'avisosOT', 'avisoFoto'].indexOf(d.accion) >= 0;
+  if (String(d.accion || '').charAt(0) === '_') d.accion = 'x';
+  var lock = LockService.getScriptLock(), lee = ['init', 'quien', 'login', 'mis', 'estado', 'supLogin', 'bandeja', 'avisos', 'kpi', 'fotos', 'avisosOT', 'avisoFoto', 'resumen'].indexOf(d.accion) >= 0;
   if (!lee) lock.waitLock(30000);
   try { var r = Core(DB_())(d.accion, d); } finally { if (!lee) lock.releaseLock(); }
   return ContentService.createTextOutput(JSON.stringify(r)).setMimeType(ContentService.MimeType.JSON);
 }
+function RESUMEN_DIARIO() { Core(DB_())('_enviarResumen', {}); }
 function doGet() { return ContentService.createTextOutput('Pre-uso OK'); }
 function CONFIGURAR() {
   Object.keys(TABLAS).forEach(hoja_);
   var ss = SpreadsheetApp.getActiveSpreadsheet(), h1 = ss.getSheetByName('Hoja 1') || ss.getSheetByName('Sheet1');
   if (h1 && h1.getLastRow() === 0 && ss.getSheets().length > 1) ss.deleteSheet(h1);
   carpeta_(['FOTOS']); carpeta_(['PDF']);
+  ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'RESUMEN_DIARIO') ScriptApp.deleteTrigger(t); });
+  ScriptApp.newTrigger('RESUMEN_DIARIO').timeBased().everyDays(1).atHour(HORA_RESUMEN).create();
   try { MailApp.getRemainingDailyQuota(); } catch (e) {}
   SpreadsheetApp.getUi && SpreadsheetApp.getActive().toast('Listo: hojas EQUIPOS, OPERADORES, SUPERVISORES, PREUSOS y AVISOS creadas.');
 }
