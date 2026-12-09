@@ -73,12 +73,12 @@ function Core(db) {
 
   var A = {};
   A.init = function () {
-    var hoy = db.now(), av = db.rows('AVISOS'), eq = db.rows('EQUIPOS').filter(function (e) { return U(e.estado) !== 'INACTIVO' && S(e.codigo); });
+    var hoy = db.now(), av = db.rows('AVISOS'), abiertos = db.rows('PREUSOS').filter(function (p) { return p.estado === 'PENDIENTE' || p.estado === 'APROBADO'; }), eq = db.rows('EQUIPOS').filter(function (e) { return U(e.estado) !== 'INACTIVO' && S(e.codigo); });
     return { ok: true, hoy: ymd(hoy),
       equipos: eq.map(function (e) {
         var u = ultimoHoro(S(e.codigo)), ab = av.filter(function (a) { return S(a.codigo) === S(e.codigo) && AV_ABIERTO(U(a.estado)); });
         return { codigo: S(e.codigo), equipo: S(e.equipo), tipo: S(e.tipo), placa: S(e.placa), marca: S(e.marca), modelo: S(e.modelo), unidad: S(e.unidad) || 'HR', frente: S(e.frente),
-          ult: u ? u.v : null, ultF: u ? u.f : '', avisos: ab.map(function (a) { return { id: a.id, crit: a.crit, desc: a.desc, estado: a.estado, fecha: a.fecha }; }) };
+          ult: u ? u.v : null, ultF: u ? u.f : '', abierto: (function () { var a = abiertos.filter(function (p) { return S(p.codigo) === S(e.codigo); })[0]; return a ? { operador: S(a.operador), dni: S(a.dni), turno: S(a.turno), fecha: S(a.fecha), hora: S(a.hora) } : null; })(), avisos: ab.map(function (a) { return { id: a.id, crit: a.crit, desc: a.desc, estado: a.estado, fecha: a.fecha }; }) };
       }),
       supervisores: db.rows('SUPERVISORES').filter(function (s) { return U(s.estado) !== 'INACTIVO' && U(s.rol) !== 'MANTENIMIENTO' && U(s.rol) !== 'ADMIN'; }).map(function (s) {
         return { id: S(s.id), nombre: S(s.nombre), cargo: S(s.cargo), frente: S(s.frente), rol: S(s.rol), g: guardia(s, hoy) };

@@ -108,7 +108,7 @@ canvas.sig{display:block;width:100%;height:150px;background:#fff;border:1px dash
 <header class="top">
   <div class="brand"><img id="logo" alt=""><span id="emp" style="font-weight:600"></span></div>
   <h1>Pre-uso de equipos</h1>
-  <p>Checklist del operador, aprobación del supervisor y avisos de falla. <small style="opacity:.7">· v1.0</small></p>
+  <p>Checklist del operador, aprobación del supervisor y avisos de falla. <small style="opacity:.7">· v1.1</small></p>
 </header>
 <nav class="tabs" role="tablist">
   <button id="tOp" role="tab" aria-selected="true">👷 Operador</button>
@@ -161,7 +161,8 @@ canvas.sig{display:block;width:100%;height:150px;background:#fff;border:1px dash
         <div><label for="fFre">Frente <b>*</b></label><select id="fFre"></select></div>
         <div class="full"><label for="fSup">Supervisor de turno <b>*</b></label><select id="fSup"></select><p class="hint" id="fSupInfo"></p></div>
         <div><label for="fHi">Horómetro / km inicial <b>*</b></label><input id="fHi" inputmode="decimal" autocomplete="off"><p class="hint" id="fHiInfo"></p></div>
-        <div id="fNotaBox" hidden><label for="fNota">Nota del horómetro <b>*</b></label><input type="text" id="fNota" placeholder="EJ. CAMBIO DE TABLERO"></div>
+        <div id="fNotaBox" hidden><label for="fRaz">Motivo del cambio <b>*</b></label><select id="fRaz"><option value="">— Elige —</option><option>REINICIO DE HORÓMETRO</option><option>CAMBIO DE TABLERO / HORÓMETRO</option><option>FALLA DE HORÓMETRO</option><option>OPERÓ SIN PRE-USO (HORAS SIN REGISTRAR)</option><option>ERROR EN EL REGISTRO ANTERIOR</option><option>OTRO</option></select>
+          <input type="text" id="fNota" placeholder="DETALLE (OPCIONAL)" style="margin-top:6px"></div>
         <div class="full" id="fFlags"></div>
       </div>
     </div>
@@ -355,11 +356,11 @@ function eqChange(){const e=eqOf($('fEq').value);$('fFlags').innerHTML='';$('fNo
   if(!e){$('fEqInfo').textContent='';$('fHiInfo').textContent='';CK=[];renderCk();return}
   $('fEqInfo').innerHTML=esc([e.marca,e.modelo,e.placa].filter(Boolean).join(' · '))+(OP.equipo&&e.codigo!==OP.equipo?' · <b style="color:var(--warn)">Distinto a tu equipo asignado ('+esc(OP.equipo)+'): se avisará a Coordinación.</b>':'');
   if(!$('fFre').value&&e.frente)$('fFre').value=e.frente;supFill();
-  $('fHiInfo').textContent=e.ult!=null?'Último registro: '+e.ult+' '+e.unidad+' ('+fdate(e.ultF)+')':'Sin registros anteriores.';
+  $('fHi').value=e.ult!=null?e.ult:'';$('fRaz').value='';$('fNota').value='';
   const inop=e.avisos.filter(a=>a.crit==='INOPERATIVO'),obs=e.avisos.filter(a=>a.crit!=='INOPERATIVO');let h='';
   if(inop.length)h+='<div class="demo" style="border-color:var(--bad)"><b style="color:var(--bad)">⛔ Aviso INOPERATIVO abierto:</b> '+esc(inop[0].desc)+' ('+esc(inop[0].estado)+')<label style="display:flex;gap:8px;align-items:center;margin:8px 0 0;color:var(--ink);font-size:14px"><input type="checkbox" id="fRei" style="width:22px;min-height:0;height:22px"> Ya fue reparado: <b>reinicio tras reparación</b></label></div>';
   if(obs.length)h+='<p class="hint">Ya reportado (no repitas): '+obs.map(a=>esc(a.desc)).join(' · ')+'</p>';
-  h+='<label style="display:flex;gap:8px;align-items:center;margin:8px 0 0;color:var(--ink);font-size:14px"><input type="checkbox" id="fRec" style="width:22px;min-height:0;height:22px"> Recibo el equipo en cambio de turno (cierra el pre-uso del operador anterior)</label>';
+  if(e.abierto&&e.abierto.dni!==OP.dni)h+='<div class="demo"><b>Este equipo está en uso:</b> '+esc(e.abierto.operador)+' tiene su pre-uso abierto (turno '+esc(e.abierto.turno)+', '+fdate(e.abierto.fecha)+' '+esc(e.abierto.hora)+').<label style="display:flex;gap:8px;align-items:center;margin:8px 0 0;color:var(--ink);font-size:14px"><input type="checkbox" id="fRec" style="width:22px;min-height:0;height:22px"> Recibo el equipo en cambio de turno: se cierra su turno con mi horómetro inicial.</label></div>';
   $('fFlags').innerHTML=h;
   CK=ckOf(e.tipo).flatMap(([s,its])=>its.map(t=>({s,t:t.replace(/^!/,''),c:t[0]==='!',v:'',n:'',f:[]})));renderCk();hiCheck()}
 function supFill(){const f=$('fFre').value,L=(INIT.supervisores||[]).filter(s=>!f||s.frente===f||s.frente==='TODOS'||!s.frente);
@@ -367,9 +368,12 @@ function supFill(){const f=$('fFre').value,L=(INIT.supervisores||[]).filter(s=>!
   const prev=$('fSup').value;$('fSup').innerHTML='<option value="">— Elige —</option>'+L.map(s=>'<option value="'+esc(s.id)+'">'+esc(s.nombre)+' · '+(s.g.estado==='EN OBRA'?'🟢 en obra':s.g.estado==='DESCANSO'?'⚪ descanso':'sin guardia')+'</option>').join('');
   if(L.some(s=>s.id===prev))$('fSup').value=prev;else{const o=L.find(s=>s.g.estado==='EN OBRA'&&s.frente===f);if(o)$('fSup').value=o.id}supInfo()}
 function supInfo(){const s=(INIT.supervisores||[]).find(x=>x.id===$('fSup').value);$('fSupInfo').textContent=s?s.cargo+(s.g.estado==='DESCANSO'?' · Está de descanso, vuelve el '+fdate(s.g.vuelve):''):''}
-function hiCheck(){const e=eqOf($('fEq').value),v=parseFloat($('fHi').value.replace(',','.'));$('fNotaBox').hidden=!(e&&e.ult!=null&&isFinite(v)&&v<e.ult);
-  if(e&&e.ult!=null&&isFinite(v)){if(v<e.ult)$('fHiInfo').innerHTML='<span style="color:var(--bad)">Menor que el último registro ('+e.ult+'). Explica en la nota.</span>';else $('fHiInfo').textContent='Último: '+e.ult+' '+e.unidad+(v-e.ult>(e.unidad==='KM'?50:0.5)?' · '+Math.round((v-e.ult)*10)/10+' '+e.unidad+' sin registrar':' · ✓ continuo')}}
-$('fEq').onchange=eqChange;$('fFre').onchange=supFill;$('fSup').onchange=supInfo;$('fHi').addEventListener('input',hiCheck);
+function hiCheck(){const e=eqOf($('fEq').value),v=parseFloat($('fHi').value.replace(',','.'));const dif=!!(e&&e.ult!=null&&isFinite(v)&&v!==e.ult);$('fNotaBox').hidden=!dif;
+  if(!e||e.ult==null){if(e)$('fHiInfo').textContent='Sin registros anteriores: escribe el horómetro / km del tablero.';return}
+  const fin='Final del último turno: '+e.ult+' '+e.unidad+' ('+fdate(e.ultF)+')';
+  if(!isFinite(v))$('fHiInfo').textContent=fin;else if(!dif)$('fHiInfo').innerHTML=fin+' · <b style="color:var(--ok)">✓ continuo</b>';
+  else $('fHiInfo').innerHTML='<span style="color:var(--bad)">'+(v<e.ult?'Menor':'Mayor')+' que el final del último turno ('+e.ult+'), diferencia '+Math.round((v-e.ult)*10)/10+' '+e.unidad+'. Elige el motivo.</span>'}
+$('fEq').onchange=eqChange;$('fFre').onchange=supFill;$('fRaz').onchange=hiCheck;$('fSup').onchange=supInfo;$('fHi').addEventListener('input',hiCheck);
 function renderCk(){const box=$('fCk');let h='',sec='';
   CK.forEach((i,k)=>{if(i.s!==sec){if(sec)h+='</div>';sec=i.s;h+='<div class="sec"><header>'+esc(sec)+'<button class="btn sm" type="button" data-allb="'+esc(sec)+'">Todo B</button></header>'}
     h+='<div class="it" id="it'+k+'"><div class="t">'+esc(i.t)+(i.c?'<span class="crit">CRÍTICO</span>':'')+'</div><div class="seg">'+['B','M','NA'].map(v=>'<button type="button" data-k="'+k+'" data-v="'+v+'" aria-pressed="'+(i.v===v)+'">'+(v==='NA'?'N/A':v)+'</button>').join('')+'</div>'+
@@ -393,13 +397,13 @@ sig=setupSig($('fSig'));$('fSigClr').onclick=()=>sig.clear();
 function barUpd(){const on=tabNow==='op'&&!$('opForm').hidden;$('bar').hidden=!on;if(!on)return;const n=CK.filter(i=>i.v).length;$('fSend').textContent=CK.length&&n<CK.length?'Enviar pre-uso ('+n+'/'+CK.length+')':'Enviar pre-uso'}
 $('fSend').onclick=async()=>{const e=eqOf($('fEq').value);const bad=m=>{toast(m,true)};
   if(!e)return bad('Elige el equipo.');if(!$('fFre').value)return bad('Elige el frente.');if(!$('fSup').value)return bad('Elige tu supervisor.');
-  if(!isFinite(parseFloat($('fHi').value.replace(',','.'))))return bad('Escribe el horómetro / km inicial.');if(!$('fNotaBox').hidden&&!$('fNota').value.trim())return bad('Explica en la nota por qué el horómetro es menor.');
+  if(!isFinite(parseFloat($('fHi').value.replace(',','.'))))return bad('Escribe el horómetro / km inicial.');if(!$('fNotaBox').hidden&&!$('fRaz').value)return bad('Elige el motivo del cambio de horómetro.');if($('fRaz').value==='OTRO'&&!$('fNota').value.trim())return bad('Escribe el detalle del motivo.');
   const k=CK.findIndex(i=>!i.v);if(k>=0){$('it'+k).scrollIntoView({block:'center'});return bad('Falta marcar: '+CK[k].t)}
   const kf=CK.findIndex(i=>i.v==='M'&&i.c&&!i.f.length);if(kf>=0){$('it'+kf).scrollIntoView({block:'center'});return bad('Falta la foto del ítem crítico: '+CK[kf].t)}
   const firma=sig.get();if(!firma)return bad('Falta tu firma.');
   const crit=CK.filter(i=>i.v==='M'&&i.c);if(crit.length&&!confirm('Hay '+crit.length+' ítem(s) CRÍTICO(S) en mal estado. El equipo NO podrá operar y se avisará a Mantenimiento. ¿Enviar?'))return;
   $('fSend').disabled=true;toast('Enviando…');
-  const rec={codigo:e.codigo,turno:$('fTur').value,frente:$('fFre').value,sup_id:$('fSup').value,hi:$('fHi').value.replace(',','.'),h_nota:$('fNota').value,obs:$('fObs').value,firma,reinicio:!!($('fRei')&&$('fRei').checked),recibe:!!($('fRec')&&$('fRec').checked),
+  const rec={codigo:e.codigo,turno:$('fTur').value,frente:$('fFre').value,sup_id:$('fSup').value,hi:$('fHi').value.replace(',','.'),h_nota:$('fNotaBox').hidden?'':($('fRaz').value+($('fNota').value.trim()?': '+$('fNota').value.trim():'')),obs:$('fObs').value,firma,reinicio:!!($('fRei')&&$('fRei').checked),recibe:!!($('fRec')&&$('fRec').checked),
     ck:CK.map(i=>({s:i.s,t:i.t,c:i.c,v:i.v,n:U(i.n),f:i.f}))};
   const fotosLoc=CK.flatMap((i,k)=>i.f.map(d=>({i:k,d})));
   const j=await api('enviar',{dni:OP.dni,pin:OP.pin,rec},120000);$('fSend').disabled=false;
