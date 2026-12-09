@@ -137,6 +137,10 @@ function Core(db) {
       var ya = avisosAbiertos(cod).map(function (a) { return U(a.desc); });
       malos.forEach(function (i) { var t = U(i.t + (i.n ? ': ' + i.n : '')); if (ya.indexOf(t) < 0) nuevoAviso({ codigo: cod, equipo: p.equipo, crit: 'OBSERVACIÓN', desc: t, por: p.operador, origen: 'PRE-USO', preuso: id, horo: hi, unidad: p.unidad, foto: (fotos.filter(function (f) { return ck[f.i] && ck[f.i].t === i.t; })[0] || {}).ref }); });
     }
+    if (r.obsAviso && S(r.obs)) {
+      var ya2 = avisosAbiertos(cod).map(function (a) { return U(a.desc); });
+      if (ya2.indexOf(U(r.obs)) < 0) nuevoAviso({ codigo: cod, equipo: p.equipo, crit: 'OBSERVACIÓN', desc: r.obs, por: p.operador, origen: 'PRE-USO (OBSERVACIONES)', preuso: id, horo: hi, unidad: p.unidad });
+    }
     db.add('PREUSOS', p);
     if (p.estado === 'PENDIENTE' && S(sup.correo)) db.notify(S(sup.correo), 'Pre-uso por aprobar: ' + cod + ' · ' + p.operador, p.operador + ' envió el pre-uso de ' + cod + ' ' + p.equipo + ' (' + p.resultado + ').\nAprueba desde la app, pestaña Supervisor.');
     return { ok: true, rec: pub(p) };

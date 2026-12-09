@@ -108,7 +108,7 @@ canvas.sig{display:block;width:100%;height:150px;background:#fff;border:1px dash
 <header class="top">
   <div class="brand"><img id="logo" alt=""><span id="emp" style="font-weight:600"></span></div>
   <h1>Pre-uso de equipos</h1>
-  <p>Checklist del operador, aprobación del supervisor y avisos de falla. <small style="opacity:.7">· v1.3.2</small></p>
+  <p>Checklist del operador, aprobación del supervisor y avisos de falla. <small style="opacity:.7">· v1.3.3</small></p>
 </header>
 <nav class="tabs" role="tablist">
   <button id="tOp" role="tab" aria-selected="true">👷 Operador</button>
@@ -169,7 +169,8 @@ canvas.sig{display:block;width:100%;height:150px;background:#fff;border:1px dash
     <div class="card"><div class="row sp"><h2 style="margin:0">Checklist</h2><span class="chip pend" id="fCnt">0 / 0</span></div>
       <p class="hint">Marca cada ítem: <b>B</b> bueno, <b>M</b> malo, <b>N/A</b> no aplica. Los <span class="crit">CRÍTICOS</span> en malo no dejan operar y piden foto.</p>
       <div class="prog"><i id="fProg"></i></div><div id="fCk"></div></div>
-    <div class="card"><h2>Observaciones</h2><textarea id="fObs" placeholder="OPCIONAL"></textarea></div>
+    <div class="card"><h2>Observaciones</h2><textarea id="fObs" placeholder="OPCIONAL"></textarea>
+      <label id="fObsAvL" hidden style="display:flex;gap:8px;align-items:center;margin-top:8px;color:var(--ink);font-size:14px"><input type="checkbox" id="fObsAv" style="width:22px;min-height:0;height:22px" checked> ⚠ Avisar a Mantenimiento (crea un aviso de falla). Desmárcalo si es solo un comentario.</label></div>
     <div class="card"><h2>Firma del operador</h2><canvas class="sig" id="fSig" aria-label="Firma del operador"></canvas>
       <div class="row sp" style="margin-top:6px"><small class="hint" style="margin:0">Firma con el dedo</small><button class="btn sm" id="fSigClr" type="button">Borrar</button></div></div>
   </div>
@@ -362,7 +363,7 @@ function openForm(){opShow('opForm');const eqs=INIT.equipos;
   $('fEq').innerHTML='<option value="">— Elige el equipo —</option>'+eqs.map(e=>'<option value="'+esc(e.codigo)+'">'+esc(e.codigo)+' · '+esc(e.equipo)+(e.codigo===OP.equipo?' (asignado)':'')+'</option>').join('');
   $('fEq').value=OP.equipo&&eqOf(OP.equipo)?OP.equipo:'';
   const fr=Array.from(new Set((CFG.frentes||[]).concat(eqs.map(e=>e.frente)).filter(Boolean)));$('fFre').innerHTML='<option value="">— Elige —</option>'+fr.map(f=>'<option>'+esc(f)+'</option>').join('');
-  $('fHi').value='';$('fNota').value='';$('fObs').value='';sig.clear();eqChange();scrollTo(0,0)}
+  $('fHi').value='';$('fNota').value='';$('fObs').value='';$('fObsAvL').hidden=true;sig.clear();eqChange();scrollTo(0,0)}
 function eqChange(){const e=eqOf($('fEq').value);$('fFlags').innerHTML='';$('fNotaBox').hidden=true;
   if(!e){$('fEqInfo').textContent='';$('fHiInfo').textContent='';CK=[];renderCk();return}
   $('fEqInfo').innerHTML=esc([e.marca,e.modelo,e.placa].filter(Boolean).join(' · '))+(OP.equipo&&e.codigo!==OP.equipo?' · <b style="color:var(--warn)">Distinto a tu equipo asignado ('+esc(OP.equipo)+'): se avisará a Coordinación.</b>':'');
@@ -385,6 +386,7 @@ function hiCheck(){const e=eqOf($('fEq').value),v=parseFloat($('fHi').value.repl
   const fin='Final del último turno: '+e.ult+' '+e.unidad+' ('+fdate(e.ultF)+')';
   if(!isFinite(v))$('fHiInfo').textContent=fin;else if(!dif)$('fHiInfo').innerHTML=fin+' · <b style="color:var(--ok)">✓ continuo</b>';
   else $('fHiInfo').innerHTML='<span style="color:var(--bad)">'+(v<e.ult?'Menor':'Mayor')+' que el final del último turno ('+e.ult+'), diferencia '+Math.round((v-e.ult)*10)/10+' '+e.unidad+'. Elige el motivo.</span>'}
+$('fObs').addEventListener('input',()=>{const on=!!$('fObs').value.trim();if(on&&$('fObsAvL').hidden)$('fObsAv').checked=true;$('fObsAvL').hidden=!on});
 $('fEq').onchange=eqChange;$('fFre').onchange=supFill;$('fRaz').onchange=hiCheck;$('fSup').onchange=supInfo;$('fHi').addEventListener('input',hiCheck);
 function renderCk(){const box=$('fCk');let h='',sec='';
   CK.forEach((i,k)=>{if(i.s!==sec){if(sec)h+='</div>';sec=i.s;h+='<div class="sec"><header>'+esc(sec)+'<button class="btn sm" type="button" data-allb="'+esc(sec)+'">Todo B</button></header>'}
@@ -415,7 +417,7 @@ $('fSend').onclick=async()=>{const e=eqOf($('fEq').value);const bad=m=>{toast(m,
   const firma=sig.get();if(!firma)return bad('Falta tu firma.');
   const crit=CK.filter(i=>i.v==='M'&&i.c);if(crit.length&&!confirm('Hay '+crit.length+' ítem(s) CRÍTICO(S) en mal estado. El equipo NO podrá operar y se avisará a Mantenimiento. ¿Enviar?'))return;
   $('fSend').disabled=true;toast('Enviando…');
-  const rec={codigo:e.codigo,turno:$('fTur').value,frente:$('fFre').value,sup_id:$('fSup').value,hi:$('fHi').value.replace(',','.'),h_nota:$('fNotaBox').hidden?'':($('fRaz').value+($('fNota').value.trim()?': '+$('fNota').value.trim():'')),obs:$('fObs').value,firma,reinicio:!!($('fRei')&&$('fRei').checked),recibe:!!($('fRec')&&$('fRec').checked),
+  const rec={codigo:e.codigo,turno:$('fTur').value,frente:$('fFre').value,sup_id:$('fSup').value,hi:$('fHi').value.replace(',','.'),h_nota:$('fNotaBox').hidden?'':($('fRaz').value+($('fNota').value.trim()?': '+$('fNota').value.trim():'')),obs:$('fObs').value,obsAviso:!!$('fObs').value.trim()&&$('fObsAv').checked,firma,reinicio:!!($('fRei')&&$('fRei').checked),recibe:!!($('fRec')&&$('fRec').checked),
     ck:CK.map(i=>({s:i.s,t:i.t,c:i.c,v:i.v,n:U(i.n),f:i.f}))};
   const fotosLoc=CK.flatMap((i,k)=>i.f.map(d=>({i:k,d})));
   const j=await api('enviar',{dni:OP.dni,pin:OP.pin,rec},120000);$('fSend').disabled=false;
