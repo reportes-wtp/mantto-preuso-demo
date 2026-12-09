@@ -333,8 +333,9 @@ function Core(db) {
    ADAPTADOR GOOGLE SHEETS (Apps Script)
    1) Pega todo este código en Extensiones → Apps Script de tu Google Sheet.
    2) Cambia CORREO_MANTTO.
-   3) Ejecuta CONFIGURAR una vez (crea las hojas y pide permisos).
-   4) Implementar → Nueva implementación → Aplicación web:
+   3) Configuración del proyecto (⚙️) → Zona horaria: (GMT-05:00) Lima. Sin esto, fechas y horas salen corridas.
+   4) Ejecuta CONFIGURAR una vez (crea las hojas, el correo diario y pide permisos).
+   5) Implementar → Nueva implementación → Aplicación web:
       Ejecutar como: Yo · Quién tiene acceso: Cualquier persona. Copia la URL /exec a config.js.
    ============================================================ */
 var CORREO_MANTTO = 'correo-de-mantenimiento@gmail.com';   // avisos de equipo INOPERATIVO
