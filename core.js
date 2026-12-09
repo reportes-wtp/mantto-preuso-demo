@@ -10,7 +10,7 @@ var TABLAS = {
   PREUSOS: [['ID','id'],['FECHA','fecha'],['TURNO','turno'],['HORA ENVIO','hora'],['DNI','dni'],['OPERADOR','operador'],['CODIGO','codigo'],['EQUIPO','equipo'],['TIPO','tipo'],['EQUIPO DISTINTO AL ASIGNADO','distinto'],['FRENTE','frente'],['SUPERVISOR','sup'],['FOTOCHECK SUP','sup_id'],
     ['HOROMETRO INICIO','hi'],['HOROMETRO FIN','hf'],['UNIDAD','unidad'],['HORAS DEL DIA','hd'],['RESULTADO','resultado'],['ITEMS MALOS','malos'],['ESTADO','estado'],['RESUELTO POR','apr_por'],['FECHA RESOLUCION','apr_fecha'],['MOTIVO','motivo'],
     ['OBSERVACIONES','obs'],['FALLAS EN TURNO','fallas'],['HORA CIERRE','c_hora'],['ESTADO EQUIPO CIERRE','c_estado'],['OBS CIERRE','c_obs'],['NOTA HOROMETRO','h_nota'],['CHECKLIST','ck'],['FIRMA','firma'],['FOTOS','fotos'],['PDF','pdf']],
-  AVISOS: [['ID','id'],['FECHA','fecha'],['HORA','hora'],['CODIGO','codigo'],['EQUIPO','equipo'],['CRITICIDAD','crit'],['DESCRIPCION','desc'],['REPORTADO POR','por'],['ORIGEN','origen'],['PRE-USO','preuso'],['ESTADO','estado'],['N OT','n_ot'],['NOTA','nota'],['FECHA ATENCION','f_atencion'],['FOTO','foto']]
+  AVISOS: [['ID','id'],['FECHA','fecha'],['HORA','hora'],['CODIGO','codigo'],['EQUIPO','equipo'],['CRITICIDAD','crit'],['DESCRIPCION','desc'],['REPORTADO POR','por'],['ORIGEN','origen'],['PRE-USO','preuso'],['ESTADO','estado'],['N OT','n_ot'],['NOTA','nota'],['FECHA ATENCION','f_atencion'],['FOTO','foto'],['HOROMETRO','horo'],['UNIDAD','unidad']]
 };
 var AV_ABIERTO = function (e) { return e !== 'ATENDIDO' && e !== 'ANULADO'; };
 var ROLES_TODO = ['SUPERINTENDENTE', 'MANTENIMIENTO', 'ADMIN'];
@@ -63,7 +63,7 @@ function Core(db) {
   }
   function avisosAbiertos(codigo) { return db.rows('AVISOS').filter(function (a) { return S(a.codigo) === codigo && AV_ABIERTO(U(a.estado)); }); }
   function nuevoAviso(o) {
-    var d = db.now(), a = { id: uid('AV'), fecha: ymd(d), hora: hm(d), codigo: o.codigo, equipo: o.equipo, crit: o.crit, desc: U(o.desc), por: o.por, origen: o.origen, preuso: o.preuso || '', estado: 'PENDIENTE', n_ot: '', nota: '', f_atencion: '', foto: o.foto || '' };
+    var d = db.now(), a = { id: uid('AV'), fecha: ymd(d), hora: hm(d), codigo: o.codigo, equipo: o.equipo, crit: o.crit, desc: U(o.desc), por: o.por, origen: o.origen, preuso: o.preuso || '', estado: 'PENDIENTE', n_ot: '', nota: '', f_atencion: '', foto: o.foto || '', horo: o.horo === undefined || o.horo === null ? '' : o.horo, unidad: o.unidad || '' };
     db.add('AVISOS', a);
     if (a.crit === 'INOPERATIVO') db.notify('MANTENIMIENTO', 'EQUIPO INOPERATIVO ' + a.codigo + ' · ' + a.equipo, 'Equipo: ' + a.codigo + ' ' + a.equipo + '\nFalla: ' + a.desc + '\nReportado por: ' + a.por + ' (' + a.origen + ')\nFecha: ' + a.fecha + ' ' + a.hora);
     return a;
@@ -132,10 +132,10 @@ function Core(db) {
     if (enUso && r.recibe) { db.set('PREUSOS', 'id', enUso.id, { estado: 'CERRADO', hf: hi, hd: Math.round((hi - N(enUso.hi)) * 10) / 10, c_hora: hm(now), c_estado: 'OPERATIVO', c_obs: 'ENTREGADO A ' + S(o.nombre) + ' (CAMBIO DE OPERADOR)' }); }
     if (crit.length) {
       p.estado = 'RECHAZADO'; p.apr_por = 'AUTOMÁTICO'; p.apr_fecha = ymd(now) + ' ' + hm(now); p.motivo = 'ÍTEM CRÍTICO EN MAL ESTADO: ' + crit.map(function (i) { return U(i.t); }).join('; ');
-      nuevoAviso({ codigo: cod, equipo: p.equipo, crit: 'INOPERATIVO', desc: crit.map(function (i) { return i.t + (i.n ? ': ' + i.n : ''); }).join('; '), por: p.operador, origen: 'PRE-USO', preuso: id });
+      nuevoAviso({ codigo: cod, equipo: p.equipo, crit: 'INOPERATIVO', desc: crit.map(function (i) { return i.t + (i.n ? ': ' + i.n : ''); }).join('; '), por: p.operador, origen: 'PRE-USO', preuso: id, horo: hi, unidad: p.unidad, foto: (fotos.filter(function (f) { return ck[f.i] && ck[f.i].c && ck[f.i].v === 'M'; })[0] || {}).ref });
     } else if (malos.length) {
       var ya = avisosAbiertos(cod).map(function (a) { return U(a.desc); });
-      malos.forEach(function (i) { var t = U(i.t + (i.n ? ': ' + i.n : '')); if (ya.indexOf(t) < 0) nuevoAviso({ codigo: cod, equipo: p.equipo, crit: 'OBSERVACIÓN', desc: t, por: p.operador, origen: 'PRE-USO', preuso: id }); });
+      malos.forEach(function (i) { var t = U(i.t + (i.n ? ': ' + i.n : '')); if (ya.indexOf(t) < 0) nuevoAviso({ codigo: cod, equipo: p.equipo, crit: 'OBSERVACIÓN', desc: t, por: p.operador, origen: 'PRE-USO', preuso: id, horo: hi, unidad: p.unidad, foto: (fotos.filter(function (f) { return ck[f.i] && ck[f.i].t === i.t; })[0] || {}).ref }); });
     }
     db.add('PREUSOS', p);
     if (p.estado === 'PENDIENTE' && S(sup.correo)) db.notify(S(sup.correo), 'Pre-uso por aprobar: ' + cod + ' · ' + p.operador, p.operador + ' envió el pre-uso de ' + cod + ' ' + p.equipo + ' (' + p.resultado + ').\nAprueba desde la app, pestaña Supervisor.');
@@ -152,9 +152,12 @@ function Core(db) {
     if (!p) return err('No encontrado.');
     if (!S(d.desc)) return err('Describe la falla.');
     if (!S(d.foto)) return err('Falta la foto de la falla.');
+    var ho = N(d.horo);
+    if (ho === null) return err('Falta el horómetro / km al momento de la falla.');
+    if (ho < N(p.hi)) return err('El horómetro no puede ser menor que el inicial (' + p.hi + ').');
     var now = db.now(), crit = d.inop ? 'INOPERATIVO' : 'OBSERVACIÓN', ref = d.foto ? db.saveFoto(p.id + '_falla_' + now.getTime() + '.jpg', d.foto) : '';
-    var f = J(p.fallas, []); f.push({ h: hm(now), d: U(d.desc), c: crit, foto: ref });
-    nuevoAviso({ codigo: p.codigo, equipo: p.equipo, crit: crit, desc: d.desc, por: p.operador, origen: 'DURANTE EL TURNO', preuso: p.id, foto: ref });
+    var f = J(p.fallas, []); f.push({ h: hm(now), d: U(d.desc), c: crit, foto: ref, horo: ho });
+    nuevoAviso({ codigo: p.codigo, equipo: p.equipo, crit: crit, desc: d.desc, por: p.operador, origen: 'DURANTE EL TURNO', preuso: p.id, foto: ref, horo: ho, unidad: p.unidad });
     db.set('PREUSOS', 'id', p.id, { fallas: JSON.stringify(f) });
     var sp = db.rows('SUPERVISORES').filter(function (x) { return S(x.id) === S(p.sup_id); })[0];
     if (sp && S(sp.correo)) db.notify(S(sp.correo), 'Falla ' + crit + ' en ' + p.codigo + ' · ' + p.operador, p.operador + ' reportó en ' + p.codigo + ' ' + p.equipo + ':\n' + U(d.desc) + (crit === 'INOPERATIVO' ? '\nEl equipo quedó INOPERATIVO.' : ''));
@@ -171,7 +174,7 @@ function Core(db) {
     if (p.estado === 'PENDIENTE') patch.c_obs = (patch.c_obs + ' [CERRADO SIN APROBACIÓN]').trim();
     db.set('PREUSOS', 'id', p.id, patch); for (var k in patch) p[k] = patch[k];
     if (patch.c_estado === 'INOPERATIVO' && !avisosAbiertos(p.codigo).some(function (a) { return a.crit === 'INOPERATIVO'; }))
-      nuevoAviso({ codigo: p.codigo, equipo: p.equipo, crit: 'INOPERATIVO', desc: S(d.c_obs) || 'QUEDÓ INOPERATIVO AL CIERRE', por: p.operador, origen: 'CIERRE DE TURNO', preuso: p.id });
+      nuevoAviso({ codigo: p.codigo, equipo: p.equipo, crit: 'INOPERATIVO', desc: S(d.c_obs) || 'QUEDÓ INOPERATIVO AL CIERRE', por: p.operador, origen: 'CIERRE DE TURNO', preuso: p.id, horo: hf, unidad: p.unidad });
     return { ok: true, rec: pub(p) };
   };
   A.supLogin = function (d) {
@@ -213,7 +216,7 @@ function Core(db) {
       if (!p || p.estado !== 'PENDIENTE') { skip.push(id); return; }
       if (!todo && S(p.sup_id) !== S(s.id)) { skip.push(id); return; }
       db.set('PREUSOS', 'id', id, { estado: dec, apr_por: S(s.nombre) + ' · ' + S(s.id), apr_fecha: ymd(now) + ' ' + hm(now), motivo: dec === 'RECHAZADO' ? U(d.motivo) : '' });
-      if (dec === 'RECHAZADO') nuevoAviso({ codigo: p.codigo, equipo: p.equipo, crit: 'INOPERATIVO', desc: 'PRE-USO RECHAZADO: ' + d.motivo, por: S(s.nombre), origen: 'SUPERVISOR', preuso: id });
+      if (dec === 'RECHAZADO') nuevoAviso({ codigo: p.codigo, equipo: p.equipo, crit: 'INOPERATIVO', desc: 'PRE-USO RECHAZADO: ' + d.motivo, por: S(s.nombre), origen: 'SUPERVISOR', preuso: id, horo: p.hi, unidad: p.unidad });
       n++;
     });
     return { ok: true, n: n, omitidos: skip.length };

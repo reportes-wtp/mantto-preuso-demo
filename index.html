@@ -108,7 +108,7 @@ canvas.sig{display:block;width:100%;height:150px;background:#fff;border:1px dash
 <header class="top">
   <div class="brand"><img id="logo" alt=""><span id="emp" style="font-weight:600"></span></div>
   <h1>Pre-uso de equipos</h1>
-  <p>Checklist del operador, aprobación del supervisor y avisos de falla. <small style="opacity:.7">· v1.2</small></p>
+  <p>Checklist del operador, aprobación del supervisor y avisos de falla. <small style="opacity:.7">· v1.3</small></p>
 </header>
 <nav class="tabs" role="tablist">
   <button id="tOp" role="tab" aria-selected="true">👷 Operador</button>
@@ -211,6 +211,7 @@ canvas.sig{display:block;width:100%;height:150px;background:#fff;border:1px dash
 <!-- diálogos -->
 <div class="dlg" id="dFalla"><div><h2 style="margin-top:0">Reportar falla</h2>
   <label for="faDesc">¿Qué falla tiene el equipo? <b>*</b></label><textarea id="faDesc"></textarea>
+  <label for="faHo" style="margin-top:10px">Horómetro / km en este momento <b>*</b></label><input id="faHo" inputmode="decimal"><p class="hint" id="faHoI"></p>
   <label style="display:flex;gap:8px;align-items:center;margin-top:10px;font-size:15px;color:var(--ink)"><input type="checkbox" id="faInop" style="width:22px;min-height:0;height:22px"> El equipo queda <b style="color:var(--bad)">INOPERATIVO</b></label>
   <div class="row" style="margin-top:10px"><span class="btn sm pick">📷 Foto <b style="color:var(--bad)">*</b><input type="file" accept="image/*" capture="environment" id="faFoto"></span><span class="thumbs" id="faTh"></span></div>
   <p class="msg" id="faMsg"></p><div class="row sp"><button class="btn" data-x="dFalla" type="button">Cancelar</button><button class="btn no" id="faGo" type="button">Enviar aviso</button></div></div></div>
@@ -263,8 +264,8 @@ function demoSeed(){
     if(c==='VQ-02'){const it=ck.find(x=>!x.c&&/Llanta|Neum/i.test(x.t))||ck.find(x=>!x.c);it.v='M';it.n='CORTE EN FLANCO'}
     db.PREUSOS.push({id:'PU-'+f0.replace(/-/g,'')+'-H'+n,fecha:f0,turno:'DIA',hora:hr,dni:op.dni,operador:op.nombre,codigo:c,equipo:e.equipo,tipo:e.tipo,distinto:'',frente:e.frente,sup:s.nombre,sup_id:s.id,hi:h[c],hf:'',unidad:e.unidad,hd:'',
       resultado:c==='VQ-02'?'APTO CON OBSERVACIONES':'APTO',malos:c==='VQ-02'?1:0,estado:est,apr_por:est==='APROBADO'?s.nombre+' · '+s.id:'',apr_fecha:est==='APROBADO'?f0+' '+hr.slice(0,3)+pad(+hr.slice(3)+12):'',motivo:'',obs:'',fallas:'[]',c_hora:'',c_estado:'',c_obs:'',h_nota:'',ck:JSON.stringify(ck),firma:'',fotos:'[]',pdf:''})});
-  db.AVISOS.push({id:'AV-DEMO-1',fecha:ymd(new Date(hoy-2*864e5)),hora:'07:10',codigo:'VQ-03',equipo:'CAMIÓN VOLQUETE',crit:'INOPERATIVO',desc:'FUGA DE AIRE EN SISTEMA DE FRENOS',por:'JORGE FLORES CRUZ',origen:'PRE-USO',preuso:'',estado:'ESPERA DE REPUESTO',n_ot:'',nota:'REQ. 4512',f_atencion:'',foto:''});
-  db.AVISOS.push({id:'AV-DEMO-2',fecha:ymd(new Date(hoy-864e5)),hora:'06:40',codigo:'EX-02',equipo:'EXCAVADORA',crit:'OBSERVACIÓN',desc:'LUZ DE TRABAJO POSTERIOR QUEMADA',por:'JOSÉ HUAMÁN LÓPEZ',origen:'PRE-USO',preuso:'',estado:'PENDIENTE',n_ot:'',nota:'',f_atencion:'',foto:''});
+  db.AVISOS.push({id:'AV-DEMO-1',fecha:ymd(new Date(hoy-2*864e5)),hora:'07:10',codigo:'VQ-03',equipo:'CAMIÓN VOLQUETE',crit:'INOPERATIVO',desc:'FUGA DE AIRE EN SISTEMA DE FRENOS',por:'JORGE FLORES CRUZ',origen:'PRE-USO',preuso:'',estado:'ESPERA DE REPUESTO',n_ot:'',nota:'REQ. 4512',f_atencion:'',foto:'',horo:h['VQ-03'],unidad:'KM'});
+  db.AVISOS.push({id:'AV-DEMO-2',fecha:ymd(new Date(hoy-864e5)),hora:'06:40',codigo:'EX-02',equipo:'EXCAVADORA',crit:'OBSERVACIÓN',desc:'LUZ DE TRABAJO POSTERIOR QUEMADA',por:'JOSÉ HUAMÁN LÓPEZ',origen:'PRE-USO',preuso:'',estado:'PENDIENTE',n_ot:'',nota:'',f_atencion:'',foto:'',horo:h['EX-02'],unidad:'HR'});
   return db;
 }
 function demoDb(){
@@ -327,7 +328,7 @@ function renderCur(p){const b=$('hCur');if(!p){b.innerHTML='';return}
   b.innerHTML='<div class="big '+cls+'"><b>'+head+'</b>'+sub+'</div><div class="card"><b>'+esc(p.codigo)+' · '+esc(p.equipo)+'</b><br><small class="hint">'+fdate(p.fecha)+' · Turno '+esc(p.turno)+' · Inicio '+esc(p.hi)+' '+esc(p.unidad)+' · '+esc(p.resultado)+'</small>'+
     (fl?'<h3>Fallas reportadas en el turno</h3><div class="list">'+fl+'</div>':'')+
     '<div class="row" style="margin-top:12px"><button class="btn" data-pdf="'+esc(p.id)+'" type="button">📄 PDF</button>'+(e!=='RECHAZADO'?'<button class="btn no" id="cFalla" type="button">⚠ Reportar falla</button><button class="btn pri" id="cCerrar" type="button">Cerrar turno</button>':'')+'</div></div>';
-  if(e!=='RECHAZADO'){$('cFalla').onclick=()=>{$('faDesc').value='';$('faInop').checked=false;faFoto=null;$('faTh').innerHTML='';$('faMsg').textContent='';$('dFalla').classList.add('on')};
+  if(e!=='RECHAZADO'){$('cFalla').onclick=()=>{$('faDesc').value='';$('faHo').value='';$('faHoI').textContent='Inicio del turno: '+p.hi+' '+p.unidad;$('faInop').checked=false;faFoto=null;$('faTh').innerHTML='';$('faMsg').textContent='';$('dFalla').classList.add('on')};
     $('cCerrar').onclick=()=>{$('ciHf').value='';$('ciObs').value='';$('ciEst').value=(p.fallas||[]).some(f=>f.c==='INOPERATIVO')?'INOPERATIVO':(p.fallas||[]).length?'OPERATIVO CON FALLA':'OPERATIVO';$('ciMsg').textContent='';$('ciInfo').textContent='Inicio: '+p.hi+' '+p.unidad+(e==='PENDIENTE'?' · Aún sin aprobación.':'');$('dCierre').classList.add('on')}}}
 async function poll(){stopPoll();if(!CUR||CUR.estado!=='PENDIENTE')return;
   pollT=setTimeout(async()=>{const j=await api('estado',{dni:OP.dni,pin:OP.pin,id:CUR.id});
@@ -336,8 +337,9 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&OP&&CUR&&
 let faFoto=null;
 $('faFoto').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;faFoto=await shrink(f);$('faTh').innerHTML='<img src="'+faFoto+'" alt="">'};
 $('faGo').onclick=async()=>{if(!$('faDesc').value.trim()){$('faMsg').className='msg err';$('faMsg').textContent='Describe la falla.';return}
+  if(!isFinite(parseFloat($('faHo').value.replace(',','.')))){$('faMsg').className='msg err';$('faMsg').textContent='Escribe el horómetro / km actual.';return}
   if(!faFoto){$('faMsg').className='msg err';$('faMsg').textContent='Toma una foto de la falla.';return}
-  $('faGo').disabled=true;$('faMsg').className='msg';$('faMsg').textContent='Enviando…';const j=await api('falla',{dni:OP.dni,pin:OP.pin,id:CUR.id,desc:$('faDesc').value,inop:$('faInop').checked,foto:faFoto},60000);$('faGo').disabled=false;
+  $('faGo').disabled=true;$('faMsg').className='msg';$('faMsg').textContent='Enviando…';const j=await api('falla',{dni:OP.dni,pin:OP.pin,id:CUR.id,horo:$('faHo').value.replace(',','.'),desc:$('faDesc').value,inop:$('faInop').checked,foto:faFoto},60000);$('faGo').disabled=false;
   if(!j.ok){$('faMsg').className='msg err';$('faMsg').textContent=j.error;return}$('dFalla').classList.remove('on');toast('✓ Aviso enviado a Mantenimiento.'+($('faInop').checked?' Equipo INOPERATIVO: deja de operar.':''));opHome()};
 $('ciGo').onclick=async()=>{$('ciGo').disabled=true;$('ciMsg').className='msg';$('ciMsg').textContent='Cerrando…';const j=await api('cerrar',{dni:OP.dni,pin:OP.pin,id:CUR.id,hf:$('ciHf').value,c_estado:$('ciEst').value,c_obs:$('ciObs').value});$('ciGo').disabled=false;
   if(!j.ok){$('ciMsg').className='msg err';$('ciMsg').textContent=j.error;return}$('dCierre').classList.remove('on');toast('✓ Turno cerrado. Horas: '+j.rec.hd+' '+j.rec.unidad);savePdfIfNeeded(j.rec,true);CUR=null;await loadInit();opHome()};
