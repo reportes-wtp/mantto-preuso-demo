@@ -251,7 +251,12 @@ function Core(db) {
   function claveOk(d) { return !!(db.clave && S(d.clave) === S(db.clave)); }
   A.avisosOT = function (d) {
     if (!claveOk(d)) return err('Clave de enlace incorrecta.');
-    return { ok: true, rows: db.rows('AVISOS').filter(function (a) { return AV_ABIERTO(U(a.estado)); }) };
+    var eqs = db.rows('EQUIPOS');
+    return { ok: true, rows: db.rows('AVISOS').filter(function (a) { return AV_ABIERTO(U(a.estado)); }).map(function (a) {
+      var e = eqs.filter(function (x) { return S(x.codigo) === S(a.codigo); })[0] || {};
+      if (S(a.horo) === '') { var u = ultimoHoro(S(a.codigo)); a.horo = u ? u.v : ''; }
+      a.unidad = S(a.unidad) || S(e.unidad); a.frente = S(e.frente); return a;
+    }) };
   };
   A.avisoFoto = function (d) {
     if (!claveOk(d)) return err('Clave de enlace incorrecta.');
