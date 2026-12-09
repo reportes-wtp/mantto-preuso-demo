@@ -243,6 +243,23 @@ function Core(db) {
     var url = db.savePdf(S(d.nombre) || (p.id + '.pdf'), S(d.b64), p.fecha, S(p.pdf));
     db.set('PREUSOS', 'id', p.id, { pdf: url }); return { ok: true, url: url };
   };
+  /* ---- enlace con la app de OT (clave compartida) ---- */
+  function claveOk(d) { return !!(db.clave && S(d.clave) === S(db.clave)); }
+  A.avisosOT = function (d) {
+    if (!claveOk(d)) return err('Clave de enlace incorrecta.');
+    return { ok: true, rows: db.rows('AVISOS').filter(function (a) { return AV_ABIERTO(U(a.estado)); }) };
+  };
+  A.avisoFoto = function (d) {
+    if (!claveOk(d)) return err('Clave de enlace incorrecta.');
+    var a = db.rows('AVISOS').filter(function (x) { return x.id === d.aid; })[0];
+    return a ? { ok: true, foto: a.foto ? db.getFoto(a.foto) : '' } : err('Aviso no encontrado.');
+  };
+  A.otAviso = function (d) {
+    if (!claveOk(d)) return err('Clave de enlace incorrecta.');
+    var est = U(d.estado) === 'ATENDIDO' ? 'ATENDIDO' : 'EN ATENCIÓN', p = { estado: est, n_ot: U(d.n_ot), nota: U(d.nota) };
+    if (est === 'ATENDIDO') p.f_atencion = ymd(db.now()) + ' ' + hm(db.now());
+    db.set('AVISOS', 'id', S(d.aid), p); return { ok: true };
+  };
   A.fotos = function (d) {
     var p = db.rows('PREUSOS').filter(function (x) { return x.id === d.id; })[0];
     if (!p) return err('No encontrado.');

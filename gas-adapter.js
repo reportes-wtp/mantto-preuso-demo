@@ -7,7 +7,8 @@
       Ejecutar como: Yo · Quién tiene acceso: Cualquier persona. Copia la URL /exec a config.js.
    ============================================================ */
 var CORREO_MANTTO = 'correo-de-mantenimiento@gmail.com';   // avisos de equipo INOPERATIVO
-var CARPETA = 'PREUSO_APP';                                  // carpeta en tu Drive para fotos y PDF
+var CARPETA = 'PREUSO_APP';
+var CLAVE_OT = '';   // clave para enlazar con la app de OT (la misma en el config.js de la OT, en preuso.clave). Vacía = sin enlace                                  // carpeta en tu Drive para fotos y PDF
 
 function hoja_(t) {
   var ss = SpreadsheetApp.getActiveSpreadsheet(), sh = ss.getSheetByName(t);
@@ -73,12 +74,13 @@ function DB_() {
       if (!dest || dest.indexOf('@') < 0 || /correo-de-mantenimiento/.test(dest)) return;
       try { MailApp.sendEmail(dest, asunto, texto); } catch (e) {}
     },
-    now: function () { return new Date(); }
+    now: function () { return new Date(); },
+    clave: CLAVE_OT
   };
 }
 function doPost(e) {
   var d = {}; try { d = JSON.parse(e.postData.contents); } catch (x) {}
-  var lock = LockService.getScriptLock(), lee = ['init', 'quien', 'login', 'mis', 'estado', 'supLogin', 'bandeja', 'avisos', 'kpi', 'fotos'].indexOf(d.accion) >= 0;
+  var lock = LockService.getScriptLock(), lee = ['init', 'quien', 'login', 'mis', 'estado', 'supLogin', 'bandeja', 'avisos', 'kpi', 'fotos', 'avisosOT', 'avisoFoto'].indexOf(d.accion) >= 0;
   if (!lee) lock.waitLock(30000);
   try { var r = Core(DB_())(d.accion, d); } finally { if (!lee) lock.releaseLock(); }
   return ContentService.createTextOutput(JSON.stringify(r)).setMimeType(ContentService.MimeType.JSON);
