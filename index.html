@@ -108,7 +108,7 @@ canvas.sig{display:block;width:100%;height:150px;background:#fff;border:1px dash
 <header class="top">
   <div class="brand"><img id="logo" alt=""><span id="emp" style="font-weight:600"></span></div>
   <h1>Pre-uso de equipos</h1>
-  <p>Checklist del operador, aprobación del supervisor y avisos de falla. <small style="opacity:.7">· v1.4.1</small></p>
+  <p>Checklist del operador, aprobación del supervisor y avisos de falla. <small style="opacity:.7">· v1.5</small></p>
 </header>
 <nav class="tabs" role="tablist">
   <button id="tOp" role="tab" aria-selected="true">👷 Operador</button>
@@ -280,6 +280,9 @@ function demoSeed(){
 function demoDb(){
   let D=null;try{D=JSON.parse(store.get('pu_demo_db')||'null')}catch(e){}if(!D||!D.EQUIPOS){D=demoSeed();store.set('pu_demo_db',JSON.stringify(D))}
   const save=()=>store.set('pu_demo_db',JSON.stringify(D));
+  // sincroniza equipos del demo con config.js (nuevos tipos de checklist y equipos agregados)
+  let ch=false;(CFG.demo.equipos||[]).forEach(e=>{const r=D.EQUIPOS.find(x=>x.codigo===e[0]);if(!r){D.EQUIPOS.push({codigo:e[0],equipo:e[1],tipo:e[2],placa:e[3],marca:e[4],modelo:e[5],unidad:e[6],frente:e[7],estado:'ACTIVO'});ch=true}else if(r.tipo!==e[2]||r.equipo!==e[1]){r.tipo=e[2];r.equipo=e[1];ch=true}});
+  (CFG.demo.operadores||[]).forEach(o=>{if(!D.OPERADORES.find(x=>x.dni===o[0])){D.OPERADORES.push({dni:o[0],nombre:o[1],cargo:o[2],equipo:o[3],pin:'',estado:'ACTIVO'});ch=true}});if(ch)save();
   return {rows:t=>D[t].map(r=>Object.assign({},r)),add:(t,o)=>{D[t].push(Object.assign({},o));save()},
     set:(t,k,v,p)=>{D[t].forEach(r=>{if(String(r[k])===String(v))Object.assign(r,p)});save()},
     saveFoto:(n,d)=>{FOTOS.set(n,d);idbPut(n,d);return n},getFoto:r=>FOTOS.get(r)||'',
@@ -555,11 +558,12 @@ async function buildPdf(p,fotos){
   if(p.distinto||p.h_nota){st(7.5,0,[150,40,40]);const t=doc.splitTextToSize([p.distinto?'EQUIPO DISTINTO AL ASIGNADO: '+p.distinto:'',p.h_nota?'NOTA: '+p.h_nota:''].filter(Boolean).join('   '),CW);doc.text(t,M,y+10);y+=t.length*9+4}
   y+=8;const cx=[M,M+CW-150,M+CW-120,M+CW-90,M+CW-60];
   const th=()=>{box(M,y,CW,15,[31,59,77]);st(7.5,1,[255,255,255]);doc.text('ÍTEM',M+4,y+10.5);['B','M','N/A'].forEach((t,k)=>doc.text(t,cx[k+1]+15,y+10.5,{align:'center'}));doc.text('OBS.',cx[4]+4,y+10.5);y+=15};th();
-  let sec='';(p.ck||[]).forEach((i,k)=>{if(y>790){page();th()}
-    if(i.s!==sec){sec=i.s;box(M,y,CW,13,[232,237,240]);st(7.5,1,[31,59,77]);doc.text(sec,M+4,y+9.5);y+=13}
-    const t=doc.splitTextToSize(i.t+(i.c?'  (C)':''),cx[1]-M-8),h=Math.max(12,t.length*8.5+3.5),bad=i.v==='M';
-    box(M,y,CW,h,bad?[253,232,232]:null);st(7.5,i.c?1:0);doc.text(t,M+4,y+8.8);
-    [['B',1],['M',2],['NA',3]].forEach(([v,c])=>{doc.line(cx[c],y,cx[c],y+h);if(i.v===v){st(9,1,v==='M'?[198,40,40]:v==='B'?[29,138,78]:[90,100,105]);doc.text('X',cx[c]+15,y+h/2+3,{align:'center'})}});
+  const nS=new Set((p.ck||[]).map(i=>i.s)).size,nI=(p.ck||[]).length,RH=Math.max(8.2,Math.min(12,(800-y-(p.obs?150:122))/(nI+nS*1.08))),FS=RH<9.5?6.5:RH<11?7:7.5;
+  let sec='';(p.ck||[]).forEach((i,k)=>{if(y>800-RH){page();th()}
+    if(i.s!==sec){sec=i.s;box(M,y,CW,RH+1,[232,237,240]);st(FS,1,[31,59,77]);doc.text(sec,M+4,y+RH*0.75);y+=RH+1}
+    const t=doc.splitTextToSize(i.t+(i.c?'  (C)':''),cx[1]-M-8),h=Math.max(RH,(t.length-1)*(FS+1)+RH),bad=i.v==='M';
+    box(M,y,CW,h,bad?[253,232,232]:null);st(FS,i.c?1:0);doc.text(t,M+4,y+RH*0.72);
+    [['B',1],['M',2],['NA',3]].forEach(([v,c])=>{doc.line(cx[c],y,cx[c],y+h);if(i.v===v){st(RH<9.5?7.5:9,1,v==='M'?[198,40,40]:v==='B'?[29,138,78]:[90,100,105]);doc.text('X',cx[c]+15,y+h/2+(RH<9.5?2.2:RH<11?2.6:3),{align:'center'})}});
     doc.line(cx[4],y,cx[4],y+h);if(i.n){st(6.5,0);doc.text(doc.splitTextToSize(i.n,56).slice(0,2),cx[4]+3,y+8)}y+=h});
   const para=(tt,txt)=>{if(!txt)return;const L=doc.splitTextToSize(String(txt),CW-8);if(y+L.length*10+24>800)page();y+=8;st(8,1,[31,59,77]);doc.text(tt,M,y+8);y+=12;box(M,y,CW,L.length*10+6);st(8,0);doc.text(L,M+4,y+10);y+=L.length*10+6};
   para('OBSERVACIONES',p.obs);para('FALLAS REPORTADAS EN EL TURNO',(p.fallas||[]).map(f=>f.h+' | '+f.c+': '+f.d).join('\n'));
