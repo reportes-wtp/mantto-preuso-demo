@@ -108,7 +108,7 @@ canvas.sig{display:block;width:100%;height:150px;background:#fff;border:1px dash
 <header class="top">
   <div class="brand"><img id="logo" alt=""><span id="emp" style="font-weight:600"></span></div>
   <h1>Pre-uso de equipos</h1>
-  <p>Checklist del operador, aprobación del supervisor y avisos de falla. <small style="opacity:.7">· v1.4</small></p>
+  <p>Checklist del operador, aprobación del supervisor y avisos de falla. <small style="opacity:.7">· v1.4.1</small></p>
 </header>
 <nav class="tabs" role="tablist">
   <button id="tOp" role="tab" aria-selected="true">👷 Operador</button>
@@ -346,7 +346,7 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&OP&&CUR&&
 let faFoto=null;
 $('faFoto').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;faFoto=await shrink(f);$('faTh').innerHTML='<img src="'+faFoto+'" alt="">'};
 $('faGo').onclick=async()=>{if(!$('faDesc').value.trim()){$('faMsg').className='msg err';$('faMsg').textContent='Describe la falla.';return}
-  if(!hoCheck($('faHo'),$('faHoI'),$('faGo'),CUR.hi,CUR.unidad,'Inicio del turno'))return;
+  if(!hoCheck($('faHo'),$('faHoI'),$('faGo'),CUR.hi,CUR.unidad,'Inicio del turno'))return;if(!muchoOk($('faHo'),CUR.hi,CUR.unidad))return;
   if(!isFinite(parseFloat($('faHo').value.replace(',','.')))){$('faMsg').className='msg err';$('faMsg').textContent='Escribe el horómetro / km actual.';return}
   if(!faFoto){$('faMsg').className='msg err';$('faMsg').textContent='Toma una foto de la falla.';return}
   $('faGo').disabled=true;$('faMsg').className='msg';$('faMsg').textContent='Enviando…';const j=await api('falla',{dni:OP.dni,pin:OP.pin,id:CUR.id,horo:$('faHo').value.replace(',','.'),desc:$('faDesc').value,inop:$('faInop').checked,foto:faFoto},60000);$('faGo').disabled=false;
@@ -358,7 +358,8 @@ function hoCheck(inp,info,btn,base,u,txt){const v=parseFloat(inp.value.replace('
   info.innerHTML=h;inp.classList.toggle('bad',!ok);btn.disabled=!ok;return ok}
 $('ciHf').addEventListener('input',()=>{if(CI_P)hoCheck($('ciHf'),$('ciInfo'),$('ciGo'),CI_P.hi,CI_P.unidad,'Inicio')});
 $('faHo').addEventListener('input',()=>{if(CUR)hoCheck($('faHo'),$('faHoI'),$('faGo'),CUR.hi,CUR.unidad,'Inicio del turno')});
-$('ciGo').onclick=async()=>{if(CI_P&&CI_P.estado!=='RECHAZADO'&&!hoCheck($('ciHf'),$('ciInfo'),$('ciGo'),CI_P.hi,CI_P.unidad,'Inicio'))return;$('ciGo').disabled=true;$('ciMsg').className='msg';$('ciMsg').textContent='Cerrando…';const j=await api('cerrar',{dni:OP.dni,pin:OP.pin,id:CUR.id,hf:$('ciHf').value,c_estado:$('ciEst').value,c_obs:$('ciObs').value});$('ciGo').disabled=false;
+function muchoOk(inp,base,u){const v=parseFloat(inp.value.replace(',','.'));if(!isFinite(v))return true;const d=v-(+base);return d<=(u==='KM'?1500:24)||confirm('El equipo sumaría '+Math.round(d*10)/10+' '+u+' en este turno. ¿Seguro que el horómetro está bien?')}
+$('ciGo').onclick=async()=>{if(CI_P&&CI_P.estado!=='RECHAZADO'&&!hoCheck($('ciHf'),$('ciInfo'),$('ciGo'),CI_P.hi,CI_P.unidad,'Inicio'))return;if(CI_P&&!muchoOk($('ciHf'),CI_P.hi,CI_P.unidad))return;$('ciGo').disabled=true;$('ciMsg').className='msg';$('ciMsg').textContent='Cerrando…';const j=await api('cerrar',{dni:OP.dni,pin:OP.pin,id:CUR.id,hf:$('ciHf').value,c_estado:$('ciEst').value,c_obs:$('ciObs').value});$('ciGo').disabled=false;
   if(!j.ok){$('ciMsg').className='msg err';$('ciMsg').textContent=j.error;return}$('dCierre').classList.remove('on');toast('✓ Turno cerrado. Horas: '+j.rec.hd+' '+j.rec.unidad);savePdfIfNeeded(j.rec,true);CUR=null;await loadInit();opHome()};
 
 /* ---------- formulario ---------- */
@@ -367,11 +368,19 @@ $('fTur').innerHTML=(CFG.turnos||['DIA','NOCHE']).map(t=>'<option>'+esc(t)+'</op
 $('fTur').value=new Date().getHours()>=17||new Date().getHours()<5?(CFG.turnos||[])[1]||'NOCHE':(CFG.turnos||[])[0]||'DIA';
 $('hNew').onclick=async()=>{await loadInit();if(!INIT){toast('Sin conexión con la base.',true);return}openForm()};
 $('fBack').onclick=()=>{opHome()};
+/* borrador del pre-uso: si se cierra la app a medio llenar, no se pierde (sin fotos ni firma) */
+const DK=()=>'pu_draft_'+(OP&&OP.dni);
+function draftSave(){if($('opForm').hidden||!OP)return;store.set(DK(),JSON.stringify({t:Date.now(),eq:$('fEq').value,tur:$('fTur').value,fre:$('fFre').value,sup:$('fSup').value,hi:$('fHi').value,raz:$('fRaz').value,nota:$('fNota').value,obs:$('fObs').value,ck:CK.map(i=>({t:i.t,v:i.v,n:i.n}))}))}
+function draftLoad(){let d=null;try{d=JSON.parse(store.get(DK())||'null')}catch(e){}if(!d||Date.now()-d.t>16*36e5||!eqOf(d.eq))return false;
+  $('fEq').value=d.eq;eqChange();$('fTur').value=d.tur||$('fTur').value;if(d.fre){$('fFre').value=d.fre;supFill()}if(d.sup&&[...$('fSup').options].some(o=>o.value===d.sup)){$('fSup').value=d.sup;supInfo()}
+  if(d.hi!==''&&d.hi!=null)$('fHi').value=d.hi;hiCheck();$('fRaz').value=d.raz||'';$('fNota').value=d.nota||'';$('fObs').value=d.obs||'';$('fObsAvL').hidden=!$('fObs').value.trim();
+  (d.ck||[]).forEach(x=>{const i=CK.find(c=>c.t===x.t);if(i){i.v=x.v;i.n=x.n||''}});renderCk();toast('Se recuperó tu pre-uso sin enviar. Revisa las fotos y la firma.');return true}
+$('opForm').addEventListener('input',()=>draftSave());$('opForm').addEventListener('change',()=>draftSave());$('opForm').addEventListener('click',e=>{if(e.target.closest('[data-k],[data-allb]'))setTimeout(draftSave,0)});
 function openForm(){opShow('opForm');const eqs=INIT.equipos;
   $('fEq').innerHTML='<option value="">— Elige el equipo —</option>'+eqs.map(e=>'<option value="'+esc(e.codigo)+'">'+esc(e.codigo)+' · '+esc(e.equipo)+(e.codigo===OP.equipo?' (asignado)':'')+'</option>').join('');
   $('fEq').value=OP.equipo&&eqOf(OP.equipo)?OP.equipo:'';
   const fr=Array.from(new Set((CFG.frentes||[]).concat(eqs.map(e=>e.frente)).filter(Boolean)));$('fFre').innerHTML='<option value="">— Elige —</option>'+fr.map(f=>'<option>'+esc(f)+'</option>').join('');
-  $('fHi').value='';$('fNota').value='';$('fObs').value='';$('fObsAvL').hidden=true;sig.clear();eqChange();scrollTo(0,0)}
+  $('fHi').value='';$('fNota').value='';$('fObs').value='';$('fObsAvL').hidden=true;sig.clear();if(!draftLoad())eqChange();scrollTo(0,0)}
 function eqChange(){const e=eqOf($('fEq').value);$('fFlags').innerHTML='';$('fNotaBox').hidden=true;
   if(!e){$('fEqInfo').textContent='';$('fHiInfo').textContent='';CK=[];renderCk();return}
   $('fEqInfo').innerHTML=esc([e.marca,e.modelo,e.placa].filter(Boolean).join(' · '))+(OP.equipo&&e.codigo!==OP.equipo?' · <b style="color:var(--warn)">Distinto a tu equipo asignado ('+esc(OP.equipo)+'): se avisará a Coordinación.</b>':'');
@@ -434,7 +443,7 @@ $('fSend').onclick=async()=>{const e=eqOf($('fEq').value);const bad=m=>{toast(m,
   if(!j.ok)return bad(j.error);
   store.set('pu_fotos_'+j.rec.id,JSON.stringify(fotosLoc).length<3e6?JSON.stringify(fotosLoc):'[]');
   toast(j.rec.estado==='RECHAZADO'?'⛔ Ítem crítico en mal estado: NO OPERAR. Se avisó a Mantenimiento.':'✓ Enviado. Espera la aprobación de tu supervisor.',j.rec.estado==='RECHAZADO');
-  CK=[];await loadInit();await opHome();scrollTo(0,0);if(j.rec.estado==='RECHAZADO')savePdfIfNeeded(j.rec)};
+  store.del(DK());CK=[];await loadInit();await opHome();scrollTo(0,0);if(j.rec.estado==='RECHAZADO')savePdfIfNeeded(j.rec)};
 
 /* ================= SUPERVISOR ================= */
 let SUP=null;try{SUP=JSON.parse(store.get('pu_sup')||'null')}catch(e){}

@@ -174,7 +174,8 @@ function Core(db) {
     if (!p) return err('No encontrado.');
     if (p.estado === 'CERRADO') return err('Ya está cerrado.');
     var hf = N(d.hf);
-    if (p.estado !== 'RECHAZADO') { if (hf === null) return err('Falta el horómetro / km final.'); if (hf < N(p.hi)) return err('El horómetro final no puede ser menor que el inicial (' + p.hi + ').'); }
+    if (p.estado !== 'RECHAZADO') { if (hf === null) return err('Falta el horómetro / km final.'); if (hf < N(p.hi)) return err('El horómetro final no puede ser menor que el inicial (' + p.hi + ').');
+      if (hf - N(p.hi) > (U(p.unidad) === 'KM' ? 3000 : 48)) return err('Revisa el horómetro final: suma ' + (Math.round((hf - N(p.hi)) * 10) / 10) + ' ' + p.unidad + ' en un solo turno.'); }
     var now = db.now(), patch = { estado: 'CERRADO', hf: hf === null ? '' : hf, hd: hf === null ? '' : Math.round((hf - N(p.hi)) * 10) / 10, c_hora: hm(now), c_estado: U(d.c_estado) || 'OPERATIVO', c_obs: U(d.c_obs) };
     if (p.estado === 'PENDIENTE') patch.c_obs = (patch.c_obs + ' [CERRADO SIN APROBACIÓN]').trim();
     db.set('PREUSOS', 'id', p.id, patch); for (var k in patch) p[k] = patch[k];
