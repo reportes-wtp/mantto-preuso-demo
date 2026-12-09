@@ -108,7 +108,7 @@ canvas.sig{display:block;width:100%;height:150px;background:#fff;border:1px dash
 <header class="top">
   <div class="brand"><img id="logo" alt=""><span id="emp" style="font-weight:600"></span></div>
   <h1>Pre-uso de equipos</h1>
-  <p>Checklist del operador, aprobación del supervisor y avisos de falla. <small style="opacity:.7">· v1.3</small></p>
+  <p>Checklist del operador, aprobación del supervisor y avisos de falla. <small style="opacity:.7">· v1.3.1</small></p>
 </header>
 <nav class="tabs" role="tablist">
   <button id="tOp" role="tab" aria-selected="true">👷 Operador</button>
@@ -328,8 +328,8 @@ function renderCur(p){const b=$('hCur');if(!p){b.innerHTML='';return}
   b.innerHTML='<div class="big '+cls+'"><b>'+head+'</b>'+sub+'</div><div class="card"><b>'+esc(p.codigo)+' · '+esc(p.equipo)+'</b><br><small class="hint">'+fdate(p.fecha)+' · Turno '+esc(p.turno)+' · Inicio '+esc(p.hi)+' '+esc(p.unidad)+' · '+esc(p.resultado)+'</small>'+
     (fl?'<h3>Fallas reportadas en el turno</h3><div class="list">'+fl+'</div>':'')+
     '<div class="row" style="margin-top:12px"><button class="btn" data-pdf="'+esc(p.id)+'" type="button">📄 PDF</button>'+(e!=='RECHAZADO'?'<button class="btn no" id="cFalla" type="button">⚠ Reportar falla</button><button class="btn pri" id="cCerrar" type="button">Cerrar turno</button>':'')+'</div></div>';
-  if(e!=='RECHAZADO'){$('cFalla').onclick=()=>{$('faDesc').value='';$('faHo').value='';$('faHoI').textContent='Inicio del turno: '+p.hi+' '+p.unidad;$('faInop').checked=false;faFoto=null;$('faTh').innerHTML='';$('faMsg').textContent='';$('dFalla').classList.add('on')};
-    $('cCerrar').onclick=()=>{$('ciHf').value='';$('ciObs').value='';$('ciEst').value=(p.fallas||[]).some(f=>f.c==='INOPERATIVO')?'INOPERATIVO':(p.fallas||[]).length?'OPERATIVO CON FALLA':'OPERATIVO';$('ciMsg').textContent='';$('ciInfo').textContent='Inicio: '+p.hi+' '+p.unidad+(e==='PENDIENTE'?' · Aún sin aprobación.':'');$('dCierre').classList.add('on')}}}
+  if(e!=='RECHAZADO'){$('cFalla').onclick=()=>{$('faDesc').value='';$('faHo').value='';$('faHoI').textContent='Inicio del turno: '+p.hi+' '+p.unidad;$('faGo').disabled=false;$('faHo').classList.remove('bad');$('faInop').checked=false;faFoto=null;$('faTh').innerHTML='';$('faMsg').textContent='';$('dFalla').classList.add('on')};
+    $('cCerrar').onclick=()=>{$('ciHf').value='';$('ciObs').value='';$('ciEst').value=(p.fallas||[]).some(f=>f.c==='INOPERATIVO')?'INOPERATIVO':(p.fallas||[]).length?'OPERATIVO CON FALLA':'OPERATIVO';$('ciMsg').textContent='';CI_P=p;$('ciGo').disabled=false;$('ciHf').classList.remove('bad');$('ciInfo').textContent='Inicio: '+p.hi+' '+p.unidad+(e==='PENDIENTE'?' · Aún sin aprobación.':'');$('dCierre').classList.add('on')}}}
 async function poll(){stopPoll();if(!CUR||CUR.estado!=='PENDIENTE')return;
   pollT=setTimeout(async()=>{const j=await api('estado',{dni:OP.dni,pin:OP.pin,id:CUR.id});
     if(j.ok&&j.rec.estado!=='PENDIENTE'){CUR=j.rec;try{navigator.vibrate&&navigator.vibrate([200,100,200])}catch(e){};opHome();savePdfIfNeeded(j.rec)}else poll()},(DEMO?4:(CFG.sondeoSeg||30))*1000)}
@@ -337,11 +337,19 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&OP&&CUR&&
 let faFoto=null;
 $('faFoto').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;faFoto=await shrink(f);$('faTh').innerHTML='<img src="'+faFoto+'" alt="">'};
 $('faGo').onclick=async()=>{if(!$('faDesc').value.trim()){$('faMsg').className='msg err';$('faMsg').textContent='Describe la falla.';return}
+  if(!hoCheck($('faHo'),$('faHoI'),$('faGo'),CUR.hi,CUR.unidad,'Inicio del turno'))return;
   if(!isFinite(parseFloat($('faHo').value.replace(',','.')))){$('faMsg').className='msg err';$('faMsg').textContent='Escribe el horómetro / km actual.';return}
   if(!faFoto){$('faMsg').className='msg err';$('faMsg').textContent='Toma una foto de la falla.';return}
   $('faGo').disabled=true;$('faMsg').className='msg';$('faMsg').textContent='Enviando…';const j=await api('falla',{dni:OP.dni,pin:OP.pin,id:CUR.id,horo:$('faHo').value.replace(',','.'),desc:$('faDesc').value,inop:$('faInop').checked,foto:faFoto},60000);$('faGo').disabled=false;
   if(!j.ok){$('faMsg').className='msg err';$('faMsg').textContent=j.error;return}$('dFalla').classList.remove('on');toast('✓ Aviso enviado a Mantenimiento.'+($('faInop').checked?' Equipo INOPERATIVO: deja de operar.':''));opHome()};
-$('ciGo').onclick=async()=>{$('ciGo').disabled=true;$('ciMsg').className='msg';$('ciMsg').textContent='Cerrando…';const j=await api('cerrar',{dni:OP.dni,pin:OP.pin,id:CUR.id,hf:$('ciHf').value,c_estado:$('ciEst').value,c_obs:$('ciObs').value});$('ciGo').disabled=false;
+let CI_P=null;
+function hoCheck(inp,info,btn,base,u,txt){const v=parseFloat(inp.value.replace(',','.')),b=+base;let ok=true,h=txt+': '+base+' '+u;
+  if(inp.value.trim()&&isFinite(v)){if(v<b){ok=false;h='<span style="color:var(--bad);font-weight:600">No puede ser menor que el '+txt.toLowerCase()+' ('+base+' '+u+').</span>'}
+    else{const d=Math.round((v-b)*10)/10,big=u==='KM'?1500:24;h=txt+': '+base+' '+u+' · <b>'+d+' '+u+'</b> en el turno'+(d>big?' <span style="color:var(--warn);font-weight:600">· Revisa, parece mucho.</span>':'')}}
+  info.innerHTML=h;inp.classList.toggle('bad',!ok);btn.disabled=!ok;return ok}
+$('ciHf').addEventListener('input',()=>{if(CI_P)hoCheck($('ciHf'),$('ciInfo'),$('ciGo'),CI_P.hi,CI_P.unidad,'Inicio')});
+$('faHo').addEventListener('input',()=>{if(CUR)hoCheck($('faHo'),$('faHoI'),$('faGo'),CUR.hi,CUR.unidad,'Inicio del turno')});
+$('ciGo').onclick=async()=>{if(CI_P&&CI_P.estado!=='RECHAZADO'&&!hoCheck($('ciHf'),$('ciInfo'),$('ciGo'),CI_P.hi,CI_P.unidad,'Inicio'))return;$('ciGo').disabled=true;$('ciMsg').className='msg';$('ciMsg').textContent='Cerrando…';const j=await api('cerrar',{dni:OP.dni,pin:OP.pin,id:CUR.id,hf:$('ciHf').value,c_estado:$('ciEst').value,c_obs:$('ciObs').value});$('ciGo').disabled=false;
   if(!j.ok){$('ciMsg').className='msg err';$('ciMsg').textContent=j.error;return}$('dCierre').classList.remove('on');toast('✓ Turno cerrado. Horas: '+j.rec.hd+' '+j.rec.unidad);savePdfIfNeeded(j.rec,true);CUR=null;await loadInit();opHome()};
 
 /* ---------- formulario ---------- */
