@@ -151,10 +151,13 @@ function Core(db) {
     var p = db.rows('PREUSOS').filter(function (x) { return x.id === d.id && S(x.dni) === S(o.dni); })[0];
     if (!p) return err('No encontrado.');
     if (!S(d.desc)) return err('Describe la falla.');
+    if (!S(d.foto)) return err('Falta la foto de la falla.');
     var now = db.now(), crit = d.inop ? 'INOPERATIVO' : 'OBSERVACIÓN', ref = d.foto ? db.saveFoto(p.id + '_falla_' + now.getTime() + '.jpg', d.foto) : '';
     var f = J(p.fallas, []); f.push({ h: hm(now), d: U(d.desc), c: crit, foto: ref });
     nuevoAviso({ codigo: p.codigo, equipo: p.equipo, crit: crit, desc: d.desc, por: p.operador, origen: 'DURANTE EL TURNO', preuso: p.id, foto: ref });
     db.set('PREUSOS', 'id', p.id, { fallas: JSON.stringify(f) });
+    var sp = db.rows('SUPERVISORES').filter(function (x) { return S(x.id) === S(p.sup_id); })[0];
+    if (sp && S(sp.correo)) db.notify(S(sp.correo), 'Falla ' + crit + ' en ' + p.codigo + ' · ' + p.operador, p.operador + ' reportó en ' + p.codigo + ' ' + p.equipo + ':\n' + U(d.desc) + (crit === 'INOPERATIVO' ? '\nEl equipo quedó INOPERATIVO.' : ''));
     p.fallas = JSON.stringify(f); return { ok: true, rec: pub(p) };
   };
   A.cerrar = function (d) {
