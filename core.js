@@ -10,7 +10,7 @@ var TABLAS = {
   PREUSOS: [['ID','id'],['FECHA','fecha'],['TURNO','turno'],['HORA ENVIO','hora'],['DNI','dni'],['OPERADOR','operador'],['CODIGO','codigo'],['EQUIPO','equipo'],['TIPO','tipo'],['EQUIPO DISTINTO AL ASIGNADO','distinto'],['FRENTE','frente'],['SUPERVISOR','sup'],['FOTOCHECK SUP','sup_id'],
     ['HOROMETRO INICIO','hi'],['HOROMETRO FIN','hf'],['UNIDAD','unidad'],['HORAS DEL DIA','hd'],['RESULTADO','resultado'],['ITEMS MALOS','malos'],['ESTADO','estado'],['RESUELTO POR','apr_por'],['FECHA RESOLUCION','apr_fecha'],['MOTIVO','motivo'],
     ['OBSERVACIONES','obs'],['FALLAS EN TURNO','fallas'],['HORA CIERRE','c_hora'],['ESTADO EQUIPO CIERRE','c_estado'],['OBS CIERRE','c_obs'],['NOTA HOROMETRO','h_nota'],['CHECKLIST','ck'],['FIRMA','firma'],['FOTOS','fotos'],['PDF','pdf']],
-  AVISOS: [['ID','id'],['FECHA','fecha'],['HORA','hora'],['CODIGO','codigo'],['EQUIPO','equipo'],['CRITICIDAD','crit'],['DESCRIPCION','desc'],['REPORTADO POR','por'],['ORIGEN','origen'],['PRE-USO','preuso'],['ESTADO','estado'],['N OT','n_ot'],['NOTA','nota'],['FECHA ATENCION','f_atencion'],['FOTO','foto'],['HOROMETRO','horo'],['UNIDAD','unidad']]
+  AVISOS: [['ID','id'],['FECHA','fecha'],['HORA','hora'],['CODIGO','codigo'],['EQUIPO','equipo'],['CRITICIDAD','crit'],['DESCRIPCION','desc'],['REPORTADO POR','por'],['ORIGEN','origen'],['PRE-USO','preuso'],['ESTADO','estado'],['N OT','n_ot'],['NOTA','nota'],['FECHA ATENCION','f_atencion'],['FOTO','foto'],['HOROMETRO','horo'],['UNIDAD','unidad'],['TRABAJO BACKLOG','trabajo'],['PRIORIDAD','prioridad'],['HH ESTIMADAS','hh_est'],['REPUESTOS','repuestos'],['FECHA BACKLOG','f_backlog']]
 };
 var AV_ABIERTO = function (e) { return e !== 'ATENDIDO' && e !== 'ANULADO'; };
 var ROLES_TODO = ['SUPERINTENDENTE', 'MANTENIMIENTO', 'ADMIN'];
@@ -78,7 +78,7 @@ function Core(db) {
       equipos: eq.map(function (e) {
         var u = ultimoHoro(S(e.codigo)), ab = av.filter(function (a) { return S(a.codigo) === S(e.codigo) && AV_ABIERTO(U(a.estado)); });
         return { codigo: S(e.codigo), equipo: S(e.equipo), tipo: S(e.tipo), placa: S(e.placa), marca: S(e.marca), modelo: S(e.modelo), unidad: S(e.unidad) || 'HR', frente: S(e.frente),
-          ult: u ? u.v : null, ultF: u ? u.f : '', abierto: (function () { var a = abiertos.filter(function (p) { return S(p.codigo) === S(e.codigo); })[0]; return a ? { operador: S(a.operador), dni: S(a.dni), turno: S(a.turno), fecha: S(a.fecha), hora: S(a.hora) } : null; })(), avisos: ab.map(function (a) { return { id: a.id, crit: a.crit, desc: a.desc, estado: a.estado, fecha: a.fecha, n_ot: a.n_ot }; }) };
+          ult: u ? u.v : null, ultF: u ? u.f : '', abierto: (function () { var a = abiertos.filter(function (p) { return S(p.codigo) === S(e.codigo); })[0]; return a ? { operador: S(a.operador), dni: S(a.dni), turno: S(a.turno), fecha: S(a.fecha), hora: S(a.hora) } : null; })(), avisos: ab.map(function (a) { return { id: a.id, crit: a.crit, desc: a.desc, estado: a.estado, fecha: a.fecha, n_ot: a.n_ot, trabajo: a.trabajo, prioridad: a.prioridad }; }) };
       }),
       supervisores: db.rows('SUPERVISORES').filter(function (s) { return U(s.estado) !== 'INACTIVO' && U(s.rol) !== 'MANTENIMIENTO' && U(s.rol) !== 'ADMIN'; }).map(function (s) {
         return { id: S(s.id), nombre: S(s.nombre), cargo: S(s.cargo), frente: S(s.frente), rol: S(s.rol), g: guardia(s, hoy) };
@@ -237,6 +237,18 @@ function Core(db) {
     if (est === 'ATENDIDO') p.f_atencion = ymd(db.now()) + ' ' + hm(db.now());
     db.set('AVISOS', 'id', d.aid, p); return { ok: true };
   };
+  A.aBacklog = function (d) {
+    var s = authSup(d); if (s.ok === false) return s;
+    if (ROLES_TODO.indexOf(U(s.rol)) < 0) return err('Solo Mantenimiento pasa avisos a backlog.');
+    var a = db.rows('AVISOS').filter(function (x) { return x.id === d.aid; })[0];
+    if (!a) return err('Aviso no encontrado.');
+    if (a.crit === 'INOPERATIVO') return err('Un equipo INOPERATIVO no va a backlog: se atiende con una OT correctiva.');
+    if (!AV_ABIERTO(U(a.estado))) return err('El aviso ya está cerrado.');
+    if (!S(d.trabajo)) return err('Escribe el trabajo a realizar.');
+    var pr = U(d.prioridad); if (['ALTA', 'MEDIA', 'BAJA'].indexOf(pr) < 0) pr = 'MEDIA';
+    db.set('AVISOS', 'id', a.id, { estado: 'BACKLOG', trabajo: U(d.trabajo), prioridad: pr, hh_est: N(d.hh_est) === null ? '' : N(d.hh_est), repuestos: U(d.repuestos), nota: U(d.nota) || S(a.nota), f_backlog: ymd(db.now()) + ' ' + hm(db.now()) });
+    return { ok: true };
+  };
   A.kpi = function (d) {
     var s = authSup(d); if (s.ok === false) return s;
     var lim = ymd(new Date(db.now().getTime() - 13 * 864e5));
@@ -255,7 +267,8 @@ function Core(db) {
     var hoy = ymd(db.now()), av = db.rows('AVISOS'), ab = av.filter(function (a) { return AV_ABIERTO(U(a.estado)); });
     var obsHoy = av.filter(function (a) { return S(a.fecha) === hoy && a.crit !== 'INOPERATIVO'; });
     var inopHoy = av.filter(function (a) { return S(a.fecha) === hoy && a.crit === 'INOPERATIVO'; });
-    var obsAnt = ab.filter(function (a) { return S(a.fecha) < hoy && a.crit !== 'INOPERATIVO'; });
+    var obsAnt = ab.filter(function (a) { return S(a.fecha) < hoy && a.crit !== 'INOPERATIVO' && U(a.estado) !== 'BACKLOG'; });
+    var bl = ab.filter(function (a) { return U(a.estado) === 'BACKLOG'; }).sort(function (x, y) { var o = { ALTA: 0, MEDIA: 1, BAJA: 2 }; return (o[x.prioridad] || 1) - (o[y.prioridad] || 1); });
     var inopAb = ab.filter(function (a) { return a.crit === 'INOPERATIVO'; });
     function esc(x) { return S(x).replace(/&/g, '&amp;').replace(/</g, '&lt;'); }
     function tabla(t, L, col) {
@@ -266,10 +279,11 @@ function Core(db) {
     }
     var asunto = 'Resumen diario de avisos de falla · ' + hoy.split('-').reverse().join('/') + ' · ' + obsHoy.length + ' observaciones nuevas, ' + inopAb.length + ' inoperativos abiertos';
     var html = '<div style="font:14px Arial;color:#16232a;max-width:760px"><h2 style="font:700 20px Arial;color:#1f3b4d;margin:0 0 4px">Resumen de fin de jornada · ' + hoy.split('-').reverse().join('/') + '</h2>' +
-      '<p style="margin:0 0 8px;color:#555">Observaciones nuevas: <b>' + obsHoy.length + '</b> · Inoperativos reportados hoy: <b>' + inopHoy.length + '</b> · Inoperativos aún abiertos: <b style="color:#c62828">' + inopAb.length + '</b> · Observaciones pendientes de días anteriores: <b>' + obsAnt.length + '</b></p>' +
+      '<p style="margin:0 0 8px;color:#555">Observaciones nuevas: <b>' + obsHoy.length + '</b> · Inoperativos reportados hoy: <b>' + inopHoy.length + '</b> · Inoperativos aún abiertos: <b style="color:#c62828">' + inopAb.length + '</b> · Observaciones pendientes de días anteriores: <b>' + obsAnt.length + '</b> · Backlog abierto: <b>' + bl.length + '</b></p>' +
       tabla('Observaciones reportadas hoy', obsHoy, '#b7791f') + tabla('Equipos inoperativos abiertos', inopAb, '#c62828') + tabla('Observaciones pendientes de días anteriores', obsAnt, '#1f3b4d') +
+      tabla('Backlog abierto', bl.map(function (a) { var c = {}; for (var k in a) c[k] = a[k]; c.desc = S(a.trabajo) + ' · PRIORIDAD ' + S(a.prioridad) + (S(a.hh_est) !== '' ? ' · ' + a.hh_est + ' HH' : '') + (S(a.repuestos) ? ' · REPUESTOS: ' + S(a.repuestos) : ''); return c; }), '#2d5a73') +
       '<p style="font:12px Arial;color:#888;margin-top:18px">Los inoperativos se avisaron al momento por correo. Este resumen se envía automáticamente al final de la jornada.</p></div>';
-    return { asunto: asunto, html: html, n: obsHoy.length + inopAb.length + obsAnt.length };
+    return { asunto: asunto, html: html, n: obsHoy.length + inopAb.length + obsAnt.length + bl.length };
   }
   A.resumen = function (d) {
     var s = authSup(d); if (s.ok === false) return s;

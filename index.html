@@ -108,7 +108,7 @@ canvas.sig{display:block;width:100%;height:150px;background:#fff;border:1px dash
 <header class="top">
   <div class="brand"><img id="logo" alt=""><span id="emp" style="font-weight:600"></span></div>
   <h1>Pre-uso de equipos</h1>
-  <p>Checklist del operador, aprobación del supervisor y avisos de falla. <small style="opacity:.7">· v1.3.4</small></p>
+  <p>Checklist del operador, aprobación del supervisor y avisos de falla. <small style="opacity:.7">· v1.4</small></p>
 </header>
 <nav class="tabs" role="tablist">
   <button id="tOp" role="tab" aria-selected="true">👷 Operador</button>
@@ -224,6 +224,13 @@ canvas.sig{display:block;width:100%;height:150px;background:#fff;border:1px dash
 <div class="dlg" id="dDet"><div><div class="row sp"><h2 style="margin:0" id="dtT"></h2><button class="btn sm" data-x="dDet" type="button">✕</button></div><div id="dtB"></div>
   <div id="dtAct" class="row" style="margin-top:12px"></div></div></div>
 <div class="dlg" id="dRes"><div style="max-width:780px"><div class="row sp" style="flex-wrap:nowrap;align-items:flex-start"><b id="resAs" style="font-size:13px"></b><button class="btn sm" data-x="dRes" type="button">✕</button></div><div id="resB" style="margin-top:10px;background:#fff;color:#16232a;border-radius:8px;padding:14px;overflow-x:auto"></div></div></div>
+<div class="dlg" id="dBl"><div><h2 style="margin-top:0">Pasar a backlog</h2><p class="hint" id="blEq" style="margin-top:0"></p>
+  <label for="blTr">Trabajo a realizar <b>*</b></label><input type="text" id="blTr">
+  <div class="g" style="margin-top:8px"><div><label for="blPr">Prioridad</label><select id="blPr"><option>ALTA</option><option selected>MEDIA</option><option>BAJA</option></select></div><div><label for="blHh">HH estimadas</label><input id="blHh" inputmode="decimal"></div></div>
+  <label for="blRe" style="margin-top:8px">Repuestos / materiales</label><input type="text" id="blRe" placeholder="OPCIONAL">
+  <label for="blNo" style="margin-top:8px">Nota / N° de requerimiento</label><input type="text" id="blNo" placeholder="OPCIONAL">
+  <p class="hint">El equipo sigue operando. El trabajo aparece como backlog en la app de OT para programarlo.</p>
+  <p class="msg" id="blMsg"></p><div class="row sp"><button class="btn" data-x="dBl" type="button">Cancelar</button><button class="btn pri" id="blGo" type="button">Pasar a backlog</button></div></div></div>
 <div class="dlg" id="dRech"><div><h2 style="margin-top:0">Rechazar pre-uso</h2><label for="rMot">Motivo <b>*</b></label><textarea id="rMot"></textarea><p class="hint">El operador no podrá operar y se avisa a Mantenimiento.</p>
   <p class="msg" id="rMsg"></p><div class="row sp"><button class="btn" data-x="dRech" type="button">Cancelar</button><button class="btn no" id="rGo" type="button">Rechazar</button></div></div></div>
 
@@ -373,7 +380,9 @@ function eqChange(){const e=eqOf($('fEq').value);$('fFlags').innerHTML='';$('fNo
   const inop=e.avisos.filter(a=>a.crit==='INOPERATIVO'),obs=e.avisos.filter(a=>a.crit!=='INOPERATIVO');let h='';
   const EST={PENDIENTE:'Pendiente: Mantenimiento aún no lo atiende','EN EVALUACIÓN':'En evaluación por Mantenimiento','ESPERA DE REPUESTO':'En espera de repuesto','OT GENERADA':'OT generada','EN ATENCIÓN':'🔧 En reparación: Mantenimiento ya abrió la OT'};
   if(inop.length)h+='<div class="demo" style="border-color:var(--bad)"><b style="color:var(--bad)">⛔ Aviso INOPERATIVO abierto:</b> '+esc(inop[0].desc)+'<br><span class="chip '+(inop[0].estado==='EN ATENCIÓN'?'warn':'bad')+'" style="margin-top:4px">'+esc(EST[inop[0].estado]||inop[0].estado)+(inop[0].n_ot?' · OT '+esc(inop[0].n_ot):'')+'</span><label style="display:flex;gap:8px;align-items:center;margin:8px 0 0;color:var(--ink);font-size:14px"><input type="checkbox" id="fRei" style="width:22px;min-height:0;height:22px"> Ya fue reparado: <b>reinicio tras reparación</b></label></div>';
-  if(obs.length)h+='<p class="hint">Ya reportado (no repitas): '+obs.map(a=>esc(a.desc)).join(' · ')+'</p>';
+  const bl=obs.filter(a=>a.estado==='BACKLOG'),ob=obs.filter(a=>a.estado!=='BACKLOG');
+  if(ob.length)h+='<p class="hint">Ya reportado (no repitas): '+ob.map(a=>esc(a.desc)).join(' · ')+'</p>';
+  if(bl.length)h+='<p class="hint">📋 En backlog, programado por Mantenimiento (no repitas): '+bl.map(a=>esc(a.trabajo||a.desc)+' ('+esc(a.prioridad||'MEDIA')+')').join(' · ')+'</p>';
   if(e.abierto&&e.abierto.dni!==OP.dni)h+='<div class="demo"><b>Este equipo está en uso:</b> '+esc(e.abierto.operador)+' tiene su pre-uso abierto (turno '+esc(e.abierto.turno)+', '+fdate(e.abierto.fecha)+' '+esc(e.abierto.hora)+').<label style="display:flex;gap:8px;align-items:center;margin:8px 0 0;color:var(--ink);font-size:14px"><input type="checkbox" id="fRec" style="width:22px;min-height:0;height:22px"> Recibo el equipo en cambio de turno: se cierra su turno con mi horómetro inicial.</label></div>';
   $('fFlags').innerHTML=h;
   CK=ckOf(e.tipo).flatMap(([s,its])=>its.map(t=>({s,t:t.replace(/^!/,''),c:t[0]==='!',v:'',n:'',f:[]})));renderCk();hiCheck()}
@@ -470,15 +479,23 @@ async function openDet(id){const p=BAND.find(x=>x.id===id);if(!p)return;$('dtT')
 
 /* ---------- avisos ---------- */
 async function loadAv(){$('sAv').innerHTML='<p class="hint">Cargando…</p>';const j=await api('avisos',SA());if(!j.ok)return sErr(j);
-  const ES=['PENDIENTE','EN EVALUACIÓN','ESPERA DE REPUESTO','OT GENERADA','EN ATENCIÓN','ATENDIDO','ANULADO'];
-  const ord={INOPERATIVO:0,'OBSERVACIÓN':1};const L=j.rows.slice().sort((a,b)=>((a.estado==='ATENDIDO'||a.estado==='ANULADO')-(b.estado==='ATENDIDO'||b.estado==='ANULADO'))||(ord[a.crit]-ord[b.crit]));
+  const ES0=['PENDIENTE','EN EVALUACIÓN','ESPERA DE REPUESTO','OT GENERADA','EN ATENCIÓN','ATENDIDO','ANULADO'];
+  AVL=j.rows;const ord={INOPERATIVO:0,'OBSERVACIÓN':1};const L=j.rows.slice().sort((a,b)=>((a.estado==='ATENDIDO'||a.estado==='ANULADO')-(b.estado==='ATENDIDO'||b.estado==='ANULADO'))||(ord[a.crit]-ord[b.crit]));
   $('sAv').innerHTML=L.length?L.map(a=>'<div class="li"><div class="tx"><b>'+esc(a.codigo)+' · '+esc(a.equipo)+'</b><small>'+fdate(a.fecha)+' '+esc(a.hora)+' · '+esc(a.origen)+' · '+esc(a.por)+'</small><div>'+esc(a.desc)+'</div>'+
-    '<span class="chip '+(a.crit==='INOPERATIVO'?'bad':'warn')+'">'+esc(a.crit)+'</span> <span class="chip '+(a.estado==='ATENDIDO'?'ok':'pend')+'">'+esc(a.estado)+'</span>'+(a.n_ot?' <span class="chip">OT '+esc(a.n_ot)+'</span>':'')+(a.nota?' <small>'+esc(a.nota)+'</small>':'')+
-    (j.edita?'<div class="g" style="margin-top:8px"><select data-ae="'+esc(a.id)+'">'+ES.map(s=>'<option'+(s===a.estado?' selected':'')+'>'+s+'</option>').join('')+'</select><input type="text" data-ao="'+esc(a.id)+'" placeholder="N° OT" value="'+esc(a.n_ot)+'"><input type="text" data-an="'+esc(a.id)+'" placeholder="NOTA / N° REQ." value="'+esc(a.nota)+'"><button class="btn sm" data-as="'+esc(a.id)+'" type="button">Guardar</button></div>':'')+'</div></div>').join(''):'<p class="hint">Sin avisos.</p>';
+    '<span class="chip '+(a.crit==='INOPERATIVO'?'bad':'warn')+'">'+esc(a.crit)+'</span> <span class="chip '+(a.estado==='ATENDIDO'?'ok':a.estado==='BACKLOG'?'':'pend')+'">'+(a.estado==='BACKLOG'?'📋 BACKLOG':esc(a.estado))+'</span>'+(a.estado==='BACKLOG'?'<div style="margin-top:4px;font-size:14px"><b>'+esc(a.trabajo)+'</b> · prioridad '+esc(a.prioridad)+(a.hh_est!==''&&a.hh_est!=null?' · '+esc(a.hh_est)+' HH':'')+(a.repuestos?' · repuestos: '+esc(a.repuestos):'')+'</div>':'')+(a.n_ot?' <span class="chip">OT '+esc(a.n_ot)+'</span>':'')+(a.nota?' <small>'+esc(a.nota)+'</small>':'')+
+    (j.edita&&a.crit!=='INOPERATIVO'&&!['ATENDIDO','ANULADO','BACKLOG'].includes(a.estado)?'<div class="row" style="margin-top:8px"><button class="btn sm" data-abl="'+esc(a.id)+'" type="button">📋 Pasar a backlog</button></div>':'')+
+    (j.edita?'<div class="g" style="margin-top:8px"><select data-ae="'+esc(a.id)+'">'+(a.estado==='BACKLOG'?['BACKLOG'].concat(ES0):ES0).map(s=>'<option'+(s===a.estado?' selected':'')+'>'+s+'</option>').join('')+'</select><input type="text" data-ao="'+esc(a.id)+'" placeholder="N° OT" value="'+esc(a.n_ot)+'"><input type="text" data-an="'+esc(a.id)+'" placeholder="NOTA / N° REQ." value="'+esc(a.nota)+'"><button class="btn sm" data-as="'+esc(a.id)+'" type="button">Guardar</button></div>':'')+'</div></div>').join(''):'<p class="hint">Sin avisos.</p>';
   if(!j.edita)$('sAv').insertAdjacentHTML('afterbegin','<p class="hint">Solo Mantenimiento cambia el estado de los avisos.</p>')}
 $('sRes').onclick=async()=>{const j=await api('resumen',SA());if(!j.ok)return sErr(j);$('resAs').textContent=(DEMO?'Vista previa · ':'')+'Asunto: '+j.asunto;$('resB').innerHTML=j.html;$('dRes').classList.add('on')};
-$('sAv').addEventListener('click',async e=>{const b=e.target.closest('[data-as]');if(!b)return;const id=b.dataset.as,q=s=>document.querySelector('['+s+'="'+id+'"]');b.disabled=true;
+let AVL=[];
+$('sAv').addEventListener('click',async e=>{const k=e.target.closest('[data-abl]');if(k){const a=AVL.find(x=>x.id===k.dataset.abl);if(!a)return;blA=a;$('blEq').textContent=a.codigo+' · '+a.equipo+' — '+a.desc;$('blTr').value=a.desc;$('blPr').value='MEDIA';$('blHh').value='';$('blRe').value='';$('blNo').value=a.nota||'';$('blMsg').textContent='';$('dBl').classList.add('on');return}
+  const b=e.target.closest('[data-as]');if(!b)return;const id=b.dataset.as,q=s=>document.querySelector('['+s+'="'+id+'"]');b.disabled=true;
   const j=await api('aviso',Object.assign(SA(),{aid:id,estado:q('data-ae').value,n_ot:q('data-ao').value,nota:q('data-an').value}));b.disabled=false;if(!j.ok)return sErr(j);toast('✓ Aviso actualizado.');loadAv()});
+
+let blA=null;
+$('blGo').onclick=async()=>{if(!$('blTr').value.trim()){$('blMsg').className='msg err';$('blMsg').textContent='Escribe el trabajo a realizar.';return}
+  $('blGo').disabled=true;const j=await api('aBacklog',Object.assign(SA(),{aid:blA.id,trabajo:$('blTr').value,prioridad:$('blPr').value,hh_est:$('blHh').value.replace(',','.'),repuestos:$('blRe').value,nota:$('blNo').value}));$('blGo').disabled=false;
+  if(!j.ok){$('blMsg').className='msg err';$('blMsg').textContent=j.error;return}$('dBl').classList.remove('on');toast('✓ Pasado a backlog. Ya aparece en la app de OT.');loadAv()};
 
 /* ---------- indicadores ---------- */
 async function loadKpi(){$('sKpi').innerHTML='<div class="card"><p class="hint">Cargando…</p></div>';const j=await api('kpi',SA());if(!j.ok)return sErr(j);
